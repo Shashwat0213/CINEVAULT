@@ -82,7 +82,7 @@
   /* =========================================================
      2. SIMILAR MOVIES
   ========================================================= */
-  async function loadSimilar(tmdbId) {
+  async function loadSimilar(tmdbId, isTV) {
     const section = $("similarSection");
     const grid = $("similarGrid");
     if (!section || !grid) return;
@@ -96,7 +96,7 @@
     grid.innerHTML = '<div class="skeleton" style="width:100%;aspect-ratio:2/3"></div>'.repeat(6);
 
     try {
-      const results = await API.fetchSimilarMovies(tmdbId);
+      const results = await API.fetchSimilarMovies(tmdbId, isTV);
       if (!results.length) {
         section.style.display = "none";
         return;
@@ -112,7 +112,7 @@
       grid.querySelectorAll(".similar-item").forEach(function (item) {
         item.addEventListener("click", async function () {
           const sourceId = item.dataset.sourceid;
-          const tmdbId = item.dataset.tmdb;
+          const itemTmdbId = item.dataset.tmdb;
 
           const existing = state.vault.find(function (v) { return v.sourceId === sourceId; });
           if (existing) {
@@ -124,8 +124,8 @@
           }
 
           try {
-            const details = await API.fetchTMDBDetails(tmdbId);
-            const result = results.find(function (r) { return r.tmdbId == tmdbId; });
+            const details = await API.fetchTMDBDetails(itemTmdbId, isTV);
+            const result = results.find(function (r) { return r.tmdbId == itemTmdbId; });
             if (!result) return;
 
             const movie = API.buildMovieObject(result, details || {}, "want");
@@ -215,6 +215,7 @@
 
   function saveCollections() {
     try { localStorage.setItem(KEYS.COLLECTIONS, JSON.stringify(state.collections)); } catch (e) {}
+    if (window.CV_AUTH && window.CV_AUTH.scheduleCloudSave) window.CV_AUTH.scheduleCloudSave();
   }
 
   function bindCollections() {
@@ -486,6 +487,7 @@
 
     if (changed) {
       try { localStorage.setItem(KEYS.ACHIEVEMENTS, JSON.stringify(state.achievements)); } catch (e) {}
+      if (window.CV_AUTH && window.CV_AUTH.scheduleCloudSave) window.CV_AUTH.scheduleCloudSave();
     }
   }
 
@@ -543,7 +545,10 @@
     if (!grid) return;
 
     const year = new Date().getFullYear();
-    const totalWatched = Object.values(state.watchHistory).reduce(function (a, b) { return a + b; }, 0);
+    const yearPrefix = year + "-";
+    const totalWatched = Object.keys(state.watchHistory)
+      .filter(function (k) { return k.startsWith(yearPrefix); })
+      .reduce(function (a, k) { return a + (state.watchHistory[k] || 0); }, 0);
     if (sub) sub.textContent = year + " · " + totalWatched + " movies watched";
 
     const start = new Date(year, 0, 1);
@@ -730,9 +735,11 @@
   }
 
   /* =========================================================
-     8. EXPORT
+     8. EXPORT (handled by CV_ADVANCED.exportData to include goals)
   ========================================================= */
   function bindExport() {
+    // Delegated to advanced.js when loaded; fallback only if missing
+    if (window.CV_ADVANCED && window.CV_ADVANCED.exportData) return;
     const btn = $("exportBtn");
     if (!btn) return;
 
@@ -802,7 +809,7 @@
         state.advancedFilters.genre = getVal("filterGenre").trim();
         state.advancedFilters.minYear = parseInt(getVal("filterMinYear")) || null;
         state.advancedFilters.maxYear = parseInt(getVal("filterMaxYear")) || null;
-        state.advancedFilters.minRating = parseInt(getVal("filterMinRating")) || null;
+        state.advancedFilters.minRating = parseFloat(getVal("filterMinRating")) || null;
         state.advancedFilters.runtime = getVal("filterRuntime");
 
         if (window.CV_APP && window.CV_APP.renderMovies) window.CV_APP.renderMovies();
@@ -845,7 +852,12 @@
   /* =========================================================
      10. INIT
   ========================================================= */
+  let initialized = false;
+
   function init() {
+    if (initialized) return;
+    initialized = true;
+
     bindStarRating();
     bindCollections();
     bindStats();
@@ -878,7 +890,7 @@
     buildShareText: buildShareText
   };
 
-  // Auto-init after other modules
+  // Auto-init after other modules (guarded against duplicate invocation)
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", function () { setTimeout(init, 100); });
   } else {

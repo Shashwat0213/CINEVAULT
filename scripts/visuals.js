@@ -22,6 +22,17 @@
     });
   }
 
+  function safeUrl(url) {
+    if (!url) return "";
+    try {
+      const parsed = new URL(String(url).trim(), window.location.origin);
+      if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return "";
+      return parsed.href.replace(/["'()\\]/g, "\\$&");
+    } catch (e) {
+      return "";
+    }
+  }
+
   /* =========================================================
      1. BACKDROP IMAGE IN MOVIE MODAL
   ========================================================== */
@@ -29,12 +40,9 @@
     const backdropEl = $("modalBackdrop");
     if (!backdropEl) return;
 
-    if (movie && movie.backdrop) {
-      backdropEl.style.backgroundImage = 'url("' + movie.backdrop + '")';
-      backdropEl.style.display = "block";
-    } else if (movie && movie.poster) {
-      // Fallback to poster if no backdrop
-      backdropEl.style.backgroundImage = 'url("' + movie.poster + '")';
+    const safeBackdrop = movie ? safeUrl(movie.backdrop || movie.poster) : "";
+    if (safeBackdrop) {
+      backdropEl.style.backgroundImage = 'url("' + safeBackdrop + '")';
       backdropEl.style.display = "block";
     } else {
       backdropEl.style.backgroundImage = "none";
@@ -160,12 +168,13 @@
     const videoId = extractYouTubeId(movie.trailerUrl);
 
     if (!videoId) {
-      // No valid YouTube URL → open in new tab directly
-      if (movie.trailerUrl) {
+      // No valid YouTube URL → open in new tab directly if safe HTTP(S) URL
+      const safeTrailer = safeUrl(movie.trailerUrl);
+      if (safeTrailer) {
         window.open(movie.trailerUrl, "_blank", "noopener,noreferrer");
       } else {
         if (window.CV_APP && window.CV_APP.toast) {
-          window.CV_APP.toast("No trailer available", true);
+          window.CV_APP.toast(movie.trailerUrl ? "Invalid trailer URL" : "No trailer available", true);
         }
       }
       return;

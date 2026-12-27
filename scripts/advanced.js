@@ -58,10 +58,13 @@
     }
   }
 
-  function saveGoals() {
+  function saveGoals(skipCloud) {
     try {
       localStorage.setItem(GOALS_KEY, JSON.stringify(goals));
     } catch (e) {}
+    if (!skipCloud && window.CV_AUTH && window.CV_AUTH.scheduleCloudSave) {
+      window.CV_AUTH.scheduleCloudSave();
+    }
   }
 
   /* =========================================================
@@ -363,12 +366,11 @@
       const today = new Date().toISOString().slice(0, 10);
       const threeMonthsLater = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
-      const url = "https://api.themoviedb.org/3/discover/movie" +
-                  "?api_key=" + encodeURIComponent(CFG.TMDB_KEY) +
-                  "&language=en-US" +
+      const url = CFG.TMDB_API_URL + "/discover/movie" +
+                  "?language=en-US" +
                   "&sort_by=popularity.desc" +
-                  "&primary_release_date.gte=" + today +
-                  "&primary_release_date.lte=" + threeMonthsLater +
+                  "&primary_release_date.gte=" + encodeURIComponent(today) +
+                  "&primary_release_date.lte=" + encodeURIComponent(threeMonthsLater) +
                   "&page=1";
 
       const res = await fetch(url);
@@ -635,7 +637,12 @@
     openReleaseCalendar: openReleaseCalendar,
     exportData: exportData,
     importData: importData,
-    getGoals: function () { return goals; }
+    getGoals: function () { return goals; },
+    setGoals: function (nextGoals, skipCloud) {
+      goals = Array.isArray(nextGoals) ? nextGoals : [];
+      saveGoals(skipCloud);
+      renderGoalsSection();
+    }
   };
 
   /* =========================================================

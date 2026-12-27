@@ -25,12 +25,13 @@ document.addEventListener("DOMContentLoaded", function() {
   // Toggle UI between Login and Signup
   if (gatewaySwitch) {
     gatewaySwitch.addEventListener('click', () => {
-      if(window.CV_SOUNDS) window.CV_SOUNDS.play('click', 0.2);
+      if (window.CV_SOUNDS) window.CV_SOUNDS.play('click', 0.2);
       isLoginMode = !isLoginMode;
       if (isLoginMode) {
         gatewayTitle.textContent = "Welcome Back";
         gatewaySub.textContent = "Login to continue your movie journey.";
         gatewaySubmit.textContent = "Login";
+        gatewaySubmit.dataset.mode = "login";
         gatewayNameField.style.display = "none";
         gatewaySwitch.textContent = "Sign Up";
         gatewayToggleText.textContent = "Don't have an account? ";
@@ -38,6 +39,7 @@ document.addEventListener("DOMContentLoaded", function() {
         gatewayTitle.textContent = "Join CineVault";
         gatewaySub.textContent = "Create an account to start tracking your universe.";
         gatewaySubmit.textContent = "Sign Up";
+        gatewaySubmit.dataset.mode = "signup";
         gatewayNameField.style.display = "block";
         gatewaySwitch.textContent = "Login";
         gatewayToggleText.textContent = "Already have an account? ";
@@ -45,13 +47,26 @@ document.addEventListener("DOMContentLoaded", function() {
     });
   }
 
-  // Close Gateway
+  // Close Gateway (button, backdrop, Escape)
+  function closeGateway() {
+    if (gatewayModal) gatewayModal.classList.remove('open');
+  }
   if (gatewayClose) {
     gatewayClose.addEventListener('click', () => {
-      gatewayModal.classList.remove('open');
-      if(window.CV_SOUNDS) window.CV_SOUNDS.play('click', 0.2);
+      closeGateway();
+      if (window.CV_SOUNDS) window.CV_SOUNDS.play('click', 0.2);
     });
   }
+  if (gatewayModal) {
+    gatewayModal.addEventListener('click', (e) => {
+      if (e.target === gatewayModal) closeGateway();
+    });
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && gatewayModal && gatewayModal.classList.contains('open')) {
+      closeGateway();
+    }
+  });
 
   // Auth State Update (Reads from auth.js global variable)
   window.addEventListener('authStateChanged', () => {

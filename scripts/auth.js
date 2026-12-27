@@ -17,14 +17,6 @@
   const $ = function (id) { return document.getElementById(id); };
 
   /* ============ HELPERS ============ */
-  function setAuthMessage(msg, isError) {
-    const el = $("authMessage");
-    if (el) {
-      el.textContent = msg || "";
-      el.style.color = isError ? "#ff9b9b" : "#22c55e";
-    }
-  }
-
   function setCloudStatus(text, statusType) {
     const el = $("cloudStatus");
     if (!el) return;
@@ -35,10 +27,64 @@
     else el.style.color = "#ffffff";
   }
 
+  let firebaseInitialized = false;
+  let uiBound = false;
+
+  function safeHttpUrl(url) {
+    if (!url) return "";
+    try {
+      const parsed = new URL(url, window.location.origin);
+      return (parsed.protocol === "https:" || parsed.protocol === "http:") ? parsed.href : "";
+    } catch (e) {
+      return "";
+    }
+  }
+
+  function getLocalUpdatedAt() {
+    try {
+      return parseInt(localStorage.getItem(CFG.STORAGE_KEYS.VAULT_UPDATED_AT) || "0", 10) || 0;
+    } catch (e) {
+      return 0;
+    }
+  }
+
+  function setLocalUpdatedAt(ts) {
+    try {
+      localStorage.setItem(CFG.STORAGE_KEYS.VAULT_UPDATED_AT, String(ts || Date.now()));
+    } catch (e) { /* ignore */ }
+  }
+
+  function clearLocalUserData() {
+    state.vault = [];
+    state.collections = [];
+    state.achievements = {};
+    state.watchHistory = {};
+    saveLocal(0);
+    try {
+      localStorage.removeItem(CFG.STORAGE_KEYS.COLLECTIONS);
+      localStorage.removeItem(CFG.STORAGE_KEYS.ACHIEVEMENTS);
+      localStorage.removeItem(CFG.STORAGE_KEYS.WATCH_HISTORY);
+    } catch (e) { /* ignore */ }
+    if (window.CV_ADVANCED && window.CV_ADVANCED.setGoals) {
+      window.CV_ADVANCED.setGoals([], true);
+    }
+    if (window.CV_APP && window.CV_APP.renderAll) {
+      window.CV_APP.renderAll();
+    }
+  }
+
+  function closeGatewayModal() {
+    const modal = $("authGatewayModal");
+    if (modal) modal.classList.remove("open");
+  }
+
   /* =========================================================
      INIT FIREBASE
   ========================================================= */
   async function initFirebase() {
+    if (firebaseInitialized) return;
+    firebaseInitialized = true;
+
     if (!CFG.FIREBASE_READY) {
       console.warn("⚠️ Firebase not configured — running in local mode");
       setCloudStatus("☁ Local mode");
@@ -50,7 +96,9 @@
       const authMod = await import("https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js");
       const dbMod = await import("https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js");
 
-      const app = appMod.initializeApp(CFG.FIREBASE_CONFIG);
+      const app = appMod.getApps && appMod.getApps().length > 0
+        ? appMod.getApps()[0]
+        : appMod.initializeApp(CFG.FIREBASE_CONFIG);
       state.firebaseAuth = authMod.getAuth(app);
       state.firebaseDb = dbMod.getFirestore(app);
       state.firebaseModules = { appMod, authMod, dbMod };
@@ -65,12 +113,13 @@
         state.currentUser = user;
         window.CV_USER = user; // Global check for silent button
         await handleAuthState(user);
-        window.dispatchEvent(new Event('authStateChanged')); // Notify UI
+        window.dispatchEvent(new Event("authStateChanged")); // Notify UI
       });
 
       console.log("🔥 Firebase initialized");
       setCloudStatus("☁ Cloud ready", "ok");
     } catch (err) {
+      firebaseInitialized = false;
       console.error("Firebase init failed:", err);
       setCloudStatus("☁ Cloud off — using local", "error");
     }
@@ -81,14 +130,23 @@
   ========================================================= */
   async function handleAuthState(user) {
     const userBox = $("authUserBox");
-    const loginBtn = $("authOpenBtn");
 
     if (user) {
       const name = user.displayName || (user.email || "User").split("@")[0];
 
-      if (userBox) userBox.classList.add("on");
-      if (userBox) userBox.style.display = "flex";
-      if (loginBtn) loginBtn.style.display = "none";
+      // Prevent leaking a previous account's local vault into a newly signed-in account
+      try {
+        const lastUid = localStorage.getItem(CFG.STORAGE_KEYS.LAST_UID);
+        if (lastUid && lastUid !== user.uid) {
+          clearLocalUserData();
+        }
+        localStorage.setItem(CFG.STORAGE_KEYS.LAST_UID, user.uid);
+      } catch (e) { /* ignore */ }
+
+      if (userBox) {
+        userBox.classList.add("on");
+        userBox.style.display = "flex";
+      }
 
       const nameEl = $("authUserName");
       const avatar = $("authAvatar");
@@ -101,8 +159,18 @@
       }
 
       if (avatar) {
-        if (user.photoURL) {
-          avatar.innerHTML = '<img src="' + user.photoURL + '" style="width:100%;height:100%;border-radius:50%;object-fit:cover;">';
+        avatar.textContent = "";
+        const safePhoto = safeHttpUrl(user.photoURL);
+        if (safePhoto) {
+          const img = document.createElement("img");
+          img.src = safePhoto;
+          img.alt = name;
+          img.style.width = "100%";
+          img.style.height = "100%";
+          img.style.borderRadius = "50%";
+          img.style.objectFit = "cover";
+          img.referrerPolicy = "no-referrer";
+          avatar.appendChild(img);
         } else {
           avatar.textContent = name.charAt(0).toUpperCase();
         }
@@ -113,9 +181,10 @@
       await loadCloudVault();
       setCloudStatus("☁ Synced", "ok");
     } else {
-      if (userBox) userBox.classList.remove("on");
-      if (userBox) userBox.style.display = "none";
-      if (loginBtn) loginBtn.style.display = "inline-block";
+      if (userBox) {
+        userBox.classList.remove("on");
+        userBox.style.display = "none";
+      }
 
       const status = $("authStatus");
       if (status) {
@@ -128,7 +197,7 @@
   }
 
   /* =========================================================
-     LOAD VAULT FROM CLOUD
+     LOAD VAULT FROM CLOUD (timestamp-based sync)
   ========================================================= */
   async function loadCloudVault() {
     if (!state.currentUser || !state.firebaseDb || !state.firebaseModules) return;
@@ -140,15 +209,30 @@
 
       if (snap.exists()) {
         const data = snap.data();
-        if (Array.isArray(data.movies) && data.movies.length > 0) {
-          if (data.movies.length >= state.vault.length) {
-            state.vault = data.movies;
-            saveLocal();
-            if (window.CV_APP && window.CV_APP.renderAll) window.CV_APP.renderAll();
-            if (window.CV_APP && window.CV_APP.toast) window.CV_APP.toast("✓ Vault synced from cloud");
-          } else {
-            await saveCloudVault();
+        const cloudUpdatedAt = typeof data.clientUpdatedAt === "number"
+          ? data.clientUpdatedAt
+          : (data.updatedAt && typeof data.updatedAt.toMillis === "function" ? data.updatedAt.toMillis() : 0);
+        const localUpdatedAt = getLocalUpdatedAt();
+        const hasCloudData = Array.isArray(data.movies) || Array.isArray(data.collections) || Array.isArray(data.goals);
+
+        if (hasCloudData && (cloudUpdatedAt >= localUpdatedAt || (state.vault.length === 0 && Array.isArray(data.movies) && data.movies.length > 0))) {
+          if (Array.isArray(data.movies)) state.vault = data.movies;
+          if (Array.isArray(data.collections)) state.collections = data.collections;
+          if (data.achievements && typeof data.achievements === "object") state.achievements = data.achievements;
+          if (data.watchHistory && typeof data.watchHistory === "object") state.watchHistory = data.watchHistory;
+          if (Array.isArray(data.goals) && window.CV_ADVANCED && window.CV_ADVANCED.setGoals) {
+            window.CV_ADVANCED.setGoals(data.goals, true);
           }
+
+          saveLocal(cloudUpdatedAt || Date.now());
+          try {
+            localStorage.setItem(CFG.STORAGE_KEYS.COLLECTIONS, JSON.stringify(state.collections));
+            localStorage.setItem(CFG.STORAGE_KEYS.ACHIEVEMENTS, JSON.stringify(state.achievements));
+            localStorage.setItem(CFG.STORAGE_KEYS.WATCH_HISTORY, JSON.stringify(state.watchHistory));
+          } catch (e) { /* ignore */ }
+
+          if (window.CV_APP && window.CV_APP.renderAll) window.CV_APP.renderAll();
+          if (window.CV_APP && window.CV_APP.toast) window.CV_APP.toast("✓ Vault synced from cloud");
         } else {
           await saveCloudVault();
         }
@@ -170,12 +254,22 @@
     try {
       const { dbMod } = state.firebaseModules;
       const ref = dbMod.doc(state.firebaseDb, "users", state.currentUser.uid, "data", "vault");
+      const now = Date.now();
+      const goals = (window.CV_ADVANCED && window.CV_ADVANCED.getGoals)
+        ? window.CV_ADVANCED.getGoals()
+        : [];
 
       await dbMod.setDoc(ref, {
         movies: state.vault,
+        collections: state.collections,
+        achievements: state.achievements,
+        watchHistory: state.watchHistory,
+        goals: goals,
+        clientUpdatedAt: now,
         updatedAt: dbMod.serverTimestamp()
       }, { merge: true });
 
+      setLocalUpdatedAt(now);
       setCloudStatus("☁ Synced", "ok");
     } catch (err) {
       console.error("Cloud save failed:", err);
@@ -184,14 +278,16 @@
   }
 
   function scheduleCloudSave() {
+    setLocalUpdatedAt(Date.now());
     if (!state.currentUser) return;
     clearTimeout(state.cloudSaveTimer);
     state.cloudSaveTimer = setTimeout(saveCloudVault, CFG.APP_CONFIG.cloudSaveDebounce);
   }
 
-  function saveLocal() {
+  function saveLocal(timestamp) {
     try {
       localStorage.setItem(CFG.STORAGE_KEYS.VAULT, JSON.stringify(state.vault));
+      setLocalUpdatedAt(timestamp != null ? timestamp : Date.now());
     } catch (e) { /* ignore */ }
   }
 
@@ -200,16 +296,16 @@
   ========================================================= */
   async function handleGatewayAuth(isLoginMode) {
     if (!state.firebaseAuth) {
-      if(window.CV_APP) window.CV_APP.toast("Auth system loading. Please wait...", true);
+      if (window.CV_APP) window.CV_APP.toast("Auth system loading. Please wait...", true);
       return;
     }
 
-    const email = $("gatewayEmail").value.trim();
-    const password = $("gatewayPassword").value;
+    const email = $("gatewayEmail") ? $("gatewayEmail").value.trim() : "";
+    const password = $("gatewayPassword") ? $("gatewayPassword").value : "";
     const name = $("gatewayName") ? $("gatewayName").value.trim() : "";
 
     if (!email || !password) {
-      if(window.CV_APP) window.CV_APP.toast("Please enter email and password.", true);
+      if (window.CV_APP) window.CV_APP.toast("Please enter email and password.", true);
       return;
     }
 
@@ -224,11 +320,11 @@
 
       if (isLoginMode) {
         await authMod.signInWithEmailAndPassword(state.firebaseAuth, email, password);
-        if(window.CV_APP) window.CV_APP.toast("✓ Logged in!");
+        if (window.CV_APP) window.CV_APP.toast("✓ Logged in!");
       } else {
         const cred = await authMod.createUserWithEmailAndPassword(state.firebaseAuth, email, password);
         if (name) await authMod.updateProfile(cred.user, { displayName: name });
-        
+
         await dbMod.setDoc(
           dbMod.doc(state.firebaseDb, "users", cred.user.uid),
           {
@@ -240,10 +336,10 @@
           },
           { merge: true }
         );
-        if(window.CV_APP) window.CV_APP.toast("✓ Account created!");
+        if (window.CV_APP) window.CV_APP.toast("✓ Account created!");
       }
 
-      setTimeout(() => { window.location.reload(); }, 800);
+      closeGatewayModal();
     } catch (err) {
       const msgs = {
         "auth/invalid-credential": "Email or password is incorrect.",
@@ -251,11 +347,11 @@
         "auth/weak-password": "Password must be at least 6 characters.",
         "auth/invalid-email": "Please enter a valid email."
       };
-      if(window.CV_APP) window.CV_APP.toast(msgs[err.code] || err.message, true);
+      if (window.CV_APP) window.CV_APP.toast(msgs[err.code] || err.message, true);
     } finally {
       if (submitBtn) {
         submitBtn.disabled = false;
-        submitBtn.textContent = isLoginMode ? "Login" : "Sign Up";
+        submitBtn.textContent = submitBtn.dataset.mode === "login" ? "Login" : "Sign Up";
       }
     }
   }
@@ -265,14 +361,14 @@
   ========================================================= */
   async function handleGatewayGoogleAuth() {
     if (!state.firebaseAuth) {
-      if(window.CV_APP) window.CV_APP.toast("Auth system loading. Please wait...", true);
+      if (window.CV_APP) window.CV_APP.toast("Auth system loading. Please wait...", true);
       return;
     }
 
     const btn = $("gatewayGoogleBtn");
     if (btn) {
       btn.disabled = true;
-      btn.innerHTML = "Opening...";
+      btn.textContent = "Opening...";
     }
 
     try {
@@ -296,10 +392,10 @@
         { merge: true }
       );
 
-      if(window.CV_APP) window.CV_APP.toast("✓ Signed in with Google!");
-      setTimeout(() => { window.location.reload(); }, 800);
+      if (window.CV_APP) window.CV_APP.toast("✓ Signed in with Google!");
+      closeGatewayModal();
     } catch (err) {
-      if(window.CV_APP) window.CV_APP.toast("❌ " + err.message.replace("Firebase: ", ""), true);
+      if (window.CV_APP) window.CV_APP.toast("❌ " + err.message.replace("Firebase: ", ""), true);
     } finally {
       if (btn) {
         btn.disabled = false;
@@ -314,66 +410,48 @@
   async function handleLogout() {
     if (!state.firebaseAuth) return;
     try {
+      clearTimeout(state.cloudSaveTimer);
       await state.firebaseModules.authMod.signOut(state.firebaseAuth);
+      clearLocalUserData();
+      try { localStorage.removeItem(CFG.STORAGE_KEYS.LAST_UID); } catch (e) { /* ignore */ }
       if (window.CV_APP && window.CV_APP.toast) window.CV_APP.toast("Logged out");
-      setTimeout(() => window.location.reload(), 500);
     } catch (err) {
       console.error("Logout failed:", err);
     }
   }
 
   /* =========================================================
-     BIND UI (Gateway + Old Modals)
+     BIND UI (Gateway Modal)
   ========================================================= */
   function bindAuthUI() {
-    // Gateway Form Submit
+    if (uiBound) return;
+    uiBound = true;
+
+    const gatewayForm = $("gatewayForm");
     const gatewaySubmit = $("gatewaySubmitBtn");
-    if (gatewaySubmit) {
-      gatewaySubmit.addEventListener('click', () => {
-        const isLogin = gatewaySubmit.textContent.toLowerCase().includes("login");
-        handleGatewayAuth(isLogin);
+
+    function submitGateway() {
+      const mode = (gatewaySubmit && gatewaySubmit.dataset.mode) || "signup";
+      handleGatewayAuth(mode === "login");
+    }
+
+    if (gatewayForm) {
+      gatewayForm.addEventListener("submit", function (e) {
+        e.preventDefault();
+        submitGateway();
       });
+    } else if (gatewaySubmit) {
+      gatewaySubmit.addEventListener("click", submitGateway);
     }
 
     // Gateway Google Button
     const gatewayGoogle = $("gatewayGoogleBtn");
     if (gatewayGoogle) {
-      gatewayGoogle.addEventListener('click', handleGatewayGoogleAuth);
+      gatewayGoogle.addEventListener("click", handleGatewayGoogleAuth);
     }
-
-    // Old Modal Bindings (Just in case)
-    const openBtn = $("authOpenBtn");
-    if (openBtn) openBtn.addEventListener("click", openAuth);
-    
-    const closeBtn = $("authCloseBtn");
-    if (closeBtn) closeBtn.addEventListener("click", closeAuth);
-
-    const form = $("authForm");
-    if (form) form.addEventListener("submit", handleAuthSubmit);
-
-    const googleBtn = $("googleSignInBtn");
-    if (googleBtn) googleBtn.addEventListener("click", handleGoogleSignIn);
 
     const logoutBtn = $("authLogoutBtn");
     if (logoutBtn) logoutBtn.addEventListener("click", handleLogout);
-  }
-
-  // Old modal functions (kept for compatibility)
-  function openAuth() {
-    const overlay = $("authOverlay");
-    if (overlay) { overlay.classList.add("open"); overlay.setAttribute("aria-hidden", "false"); }
-  }
-  function closeAuth() {
-    const overlay = $("authOverlay");
-    if (overlay) { overlay.classList.remove("open"); overlay.setAttribute("aria-hidden", "true"); }
-  }
-  async function handleAuthSubmit(event) {
-    event.preventDefault();
-    // Fallback to gateway handler if old form is used
-    handleGatewayAuth(false); 
-  }
-  async function handleGoogleSignIn() {
-    handleGatewayGoogleAuth();
   }
 
   /* =========================================================
@@ -382,15 +460,14 @@
   window.CV_AUTH = {
     init: initFirebase,
     bindUI: bindAuthUI,
-    openAuth,
-    closeAuth,
+    closeAuth: closeGatewayModal,
     saveCloudVault,
     loadCloudVault,
     scheduleCloudSave,
     handleLogout
   };
 
-  // Auto Init
+  // Auto Init (guarded against duplicate invocation)
   initFirebase();
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", bindAuthUI);

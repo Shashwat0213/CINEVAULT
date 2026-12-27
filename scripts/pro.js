@@ -141,7 +141,10 @@
     const vault = state.vault;
 
     const watched = vault.filter(function (m) {
-      return m.status === "watched";
+      if (m.status !== "watched") return false;
+      const ts = m.watchedAt || m.addedAt;
+      if (!ts) return false;
+      return new Date(ts).getFullYear() === year;
     });
 
     const totalHours = Math.round(

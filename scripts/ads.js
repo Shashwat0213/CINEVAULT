@@ -17,36 +17,28 @@
 
   const $ = function (id) { return document.getElementById(id); };
 
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function safeHttpUrl(url) {
+    if (!url) return "";
+    try {
+      const parsed = new URL(String(url).trim());
+      return (parsed.protocol === "https:" || parsed.protocol === "http:") ? parsed.href : "";
+    } catch (e) {
+      return "";
+    }
+  }
+
   /* =========================================================
      📌 PARTNERS ARRAY
-     Add 2nd website here when ready — just add a new object
+     Add official/legitimate partner sites via this array or
+     window.CV_ADS.addPartner({ name, url, description, emoji })
   ========================================================== */
-  const PARTNERS = [
-    {
-      id: "filmyfly",
-      name: "FilmyFly",
-      emoji: "🎬",
-      description: "Watch movies online in HD",
-      url: "https://filmyfly.care/",
-      // Search on Google for specific movie
-      useSearch: true,
-      // Search domain hint (adds site:filmyfly.care in query)
-      siteHint: "filmyfly.care"
-    }
-    // ⬇️ 2nd website — add here when ready ⬇️
-    /*
-    ,
-    {
-      id: "website2",
-      name: "Website 2 Name",
-      emoji: "⬇️",
-      description: "Download movies and series",
-      url: "https://website2.com/",
-      useSearch: true,
-      siteHint: "website2.com"
-    }
-    */
-  ];
+  const PARTNERS = [];
 
   /* =========================================================
      BUILD GOOGLE SEARCH LINK
@@ -67,7 +59,7 @@
     if (partner.useSearch && movie) {
       return buildSearchUrl(partner, movie);
     }
-    return partner.url;
+    return safeHttpUrl(partner.url);
   }
 
   /* =========================================================
@@ -76,16 +68,17 @@
   function injectModalSection(movie) {
     if (!movie) return;
 
+    const old = $("recSection");
+    if (old) old.remove();
+
+    if (PARTNERS.length === 0) return;
+
     const modal = $("movieModal");
     if (!modal) return;
 
     // Find where to inject — before #watchSection
     const watchSection = $("watchSection");
     if (!watchSection || !watchSection.parentNode) return;
-
-    // Remove old section if exists
-    const old = $("recSection");
-    if (old) old.remove();
 
     // Build new section
     const section = document.createElement("div");
@@ -95,36 +88,30 @@
     let html = '';
     html += '<div class="rec-header">';
     html +=   '<span class="rec-header-icon">⭐</span>';
-    html +=   '<h3>Highly Recommended</h3>';
+    html +=   '<h3>Recommended Links</h3>';
     html += '</div>';
 
     html += '<div class="rec-cards">';
 
     PARTNERS.forEach(function (p) {
       const url = getPartnerUrl(p, movie);
-      html += '<a class="rec-card" href="' + url + '" target="_blank" rel="noopener noreferrer nofollow">';
-      html +=   '<div class="rec-card-icon">' + p.emoji + '</div>';
+      if (!url) return;
+      html += '<a class="rec-card" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer nofollow">';
+      html +=   '<div class="rec-card-icon">' + esc(p.emoji) + '</div>';
       html +=   '<div class="rec-card-info">';
-      html +=     '<strong>' + p.name + '</strong>';
-      html +=     '<small>' + p.description + '</small>';
+      html +=     '<strong>' + esc(p.name) + '</strong>';
+      html +=     '<small>' + esc(p.description) + '</small>';
       html +=   '</div>';
       html +=   '<div class="rec-card-arrow">→</div>';
       html += '</a>';
     });
-
-    // Placeholder for 2nd website slot (visible design hint)
-    if (PARTNERS.length < 2) {
-      html += '<div class="rec-empty">';
-      html +=   '📌 2nd recommended site will appear here';
-      html += '</div>';
-    }
 
     html += '</div>';
 
     // Disclaimer
     html += '<div class="rec-disclaimer">';
     html +=   '<div class="rec-disclaimer-title">⚠️ Disclaimer</div>';
-    html +=   '<p>CineVault is a personal tracker only. We do NOT host, upload, or distribute any content. External links open in Google search results — you are responsible for how you use them. Please support official platforms like Netflix, Prime Video, and JioCinema.</p>';
+    html +=   '<p>CineVault is a personal tracker only. We do NOT host, upload, or distribute any content. Please support official platforms like Netflix, Prime Video, and JioCinema.</p>';
     html += '</div>';
 
     section.innerHTML = html;
@@ -137,12 +124,13 @@
      2. HOMEPAGE BANNER — INJECT ON PAGE LOAD
   ========================================================== */
   function injectHomepageBanner() {
-    const searchArea = $("searchArea");
-    if (!searchArea || !searchArea.parentNode) return;
-
-    // Remove old banner
     const old = $("partnersBanner");
     if (old) old.remove();
+
+    if (PARTNERS.length === 0) return;
+
+    const searchArea = $("searchArea");
+    if (!searchArea || !searchArea.parentNode) return;
 
     // Build banner
     const banner = document.createElement("section");
@@ -153,34 +141,23 @@
     html += '<div class="partners-header">';
     html +=   '<span class="partners-header-icon">📢</span>';
     html +=   '<h3>Recommended Partners</h3>';
-    html +=   '<small>Trusted sites</small>';
+    html +=   '<small>Official links</small>';
     html += '</div>';
 
     html += '<div class="partners-list">';
 
     PARTNERS.forEach(function (p) {
-      // For homepage, no specific movie → use main URL
-      const url = p.url;
-      html += '<a class="partner-item" href="' + url + '" target="_blank" rel="noopener noreferrer nofollow">';
-      html +=   '<div class="partner-item-icon">' + p.emoji + '</div>';
+      const url = safeHttpUrl(p.url);
+      if (!url) return;
+      html += '<a class="partner-item" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer nofollow">';
+      html +=   '<div class="partner-item-icon">' + esc(p.emoji) + '</div>';
       html +=   '<div class="partner-item-info">';
-      html +=     '<strong>' + p.name + '</strong>';
-      html +=     '<small>' + p.description + '</small>';
+      html +=     '<strong>' + esc(p.name) + '</strong>';
+      html +=     '<small>' + esc(p.description) + '</small>';
       html +=   '</div>';
       html +=   '<div class="partner-item-cta">Visit →</div>';
       html += '</a>';
     });
-
-    // Placeholder for 2nd website
-    if (PARTNERS.length < 2) {
-      html += '<div class="partner-item" style="opacity:.5;cursor:not-allowed;pointer-events:none">';
-      html +=   '<div class="partner-item-icon" style="background:var(--surface-2);color:var(--text-mute)">📌</div>';
-      html +=   '<div class="partner-item-info">';
-      html +=     '<strong>Coming Soon</strong>';
-      html +=     '<small>2nd partner slot</small>';
-      html +=   '</div>';
-      html += '</div>';
-    }
 
     html += '</div>';
 
@@ -205,20 +182,16 @@
      Watch for modal open, then inject section
   ========================================================== */
   function hookIntoModal() {
-    // Observe the movie modal for changes
     const modal = $("movieModal");
     if (!modal) return;
 
-    // Watch when modal opens (class 'on' added)
     const observer = new MutationObserver(function (mutations) {
       mutations.forEach(function (m) {
         if (m.attributeName === "class" && modal.classList.contains("on")) {
-          // Modal just opened
           const movieId = state.modalId;
           if (movieId) {
             const movie = state.vault.find(function (v) { return v.id === movieId; });
             if (movie) {
-              // Small delay to ensure other sections rendered first
               setTimeout(function () {
                 injectModalSection(movie);
               }, 100);
@@ -232,14 +205,13 @@
   }
 
   /* =========================================================
-     INJECT DEFAULT DISCLAIMER (if no banner)
+     INJECT DEFAULT DISCLAIMER
      Safe fallback: place disclaimer in footer
   ========================================================== */
   function injectFooterDisclaimer() {
     const footer = document.querySelector(".footer");
     if (!footer) return;
 
-    // Don't duplicate
     if ($("globalDisclaimer")) return;
 
     const div = document.createElement("div");
@@ -255,7 +227,7 @@
   }
 
   /* =========================================================
-     PUBLIC API — for adding 2nd website dynamically
+     PUBLIC API — for adding legitimate partners dynamically
   ========================================================== */
   function addPartner(partner) {
     if (!partner || !partner.name || !partner.url) {
@@ -263,20 +235,32 @@
       return;
     }
 
+    const validatedUrl = safeHttpUrl(partner.url);
+    if (!validatedUrl) {
+      console.error("❌ Invalid partner URL (must be http:// or https://):", partner.url);
+      return;
+    }
+
+    let hostname = "";
+    try {
+      hostname = new URL(validatedUrl).hostname.replace(/^www\./, "");
+    } catch (e) {
+      console.error("❌ Could not parse partner URL:", partner.url);
+      return;
+    }
+
     PARTNERS.push({
       id: partner.id || "partner-" + Date.now(),
-      name: partner.name,
-      emoji: partner.emoji || "🎬",
-      description: partner.description || "Recommended site",
-      url: partner.url,
+      name: String(partner.name),
+      emoji: String(partner.emoji || "🎬"),
+      description: String(partner.description || "Recommended site"),
+      url: validatedUrl,
       useSearch: partner.useSearch !== false,
-      siteHint: partner.siteHint || new URL(partner.url).hostname.replace("www.", "")
+      siteHint: String(partner.siteHint || hostname)
     });
 
-    // Re-render banner
     injectHomepageBanner();
 
-    // Re-render current modal if open
     if (state.modalId) {
       const movie = state.vault.find(function (v) { return v.id === state.modalId; });
       if (movie) injectModalSection(movie);
@@ -289,18 +273,12 @@
      INIT
   ========================================================== */
   function init() {
-    // Inject banner on homepage
     injectHomepageBanner();
-
-    // Hook into modal
     hookIntoModal();
-
-    // Footer disclaimer
     setTimeout(injectFooterDisclaimer, 500);
 
     console.log("🎬 CineVault Ads module loaded");
     console.log("   ⭐ Partners:", PARTNERS.length);
-    console.log("   📌 Add more via window.CV_ADS.addPartner({...})");
   }
 
   if (document.readyState === "loading") {

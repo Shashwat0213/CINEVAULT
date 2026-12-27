@@ -28,18 +28,19 @@
 - **Trending & Top Rated:** Stay updated with what's hot right now.
 
 ### ⚙️ Advanced & Pro Features
-- **Data Portability:** Import from IMDb/Letterboxd and export your data to PDF.
-- **Watch Goals:** Set yearly and monthly watch targets.
+- **Data Portability:** Export and import full JSON backups (vault, collections, goals, achievements, watch history).
+- **Watch Goals:** Set movie count and hour targets.
 - **PWA Ready:** Install CineVault on your Android, iOS, or Desktop directly from the browser.
-- **Offline Mode:** Thanks to the Service Worker, view your cached watchlist even without internet.
-- **Push Notifications:** Get notified about upcoming releases and updates.
-- **Multi-Language:** Hindi and English support.
+- **Offline Mode:** Thanks to the Service Worker, view your cached app shell and local watchlist even without internet.
+- **Release Calendar:** Browse upcoming TMDB movie releases via the backend proxy.
+- **Multi-Language:** Hindi and English translation support (via `CV_PRO.setLanguage`).
 
 ## 🛠️ Tech Stack
 
 - **Frontend:** HTML5, CSS3 (Modular CSS), Vanilla JavaScript (ES6+)
-- **Backend & Auth:** Firebase / Firestore
-- **API:** [The Movie Database (TMDB) API](https://www.themoviedb.org/documentation/api)
+- **Backend Proxy:** Node.js + Express (`backend/server.js`) proxying TMDB API requests
+- **Auth & Cloud Sync:** Firebase Auth & Firestore
+- **API:** [The Movie Database (TMDB) API](https://www.themoviedb.org/documentation/api) (with iTunes Search fallback)
 - **PWA:** `manifest.json`, `service-worker.js` (Caching strategies, Offline support)
 - **Design:** Custom CSS with Google Fonts (`Bebas Neue`, `Poppins`)
 
@@ -49,10 +50,11 @@
 cinevault/
 ├── index.html              # Main entry point
 ├── manifest.json           # PWA configuration
-├── service-worker.js       # Offline caching and background tasks
-├── offline.html            # Fallback page when offline
-├── icons/                  # App icons (192x192, 512x512, maskable)
-├── screenshots/            # PWA store screenshots
+├── service-worker.js       # Offline caching and fetch strategies
+├── IMG-20261102-WA8582.jpg # App icon image
+├── backend/
+│   ├── package.json        # Backend dependencies
+│   └── server.js           # Hardened TMDB API proxy server
 ├── styles/                 # Modular CSS files
 │   ├── main.css
 │   ├── themes.css
@@ -65,20 +67,23 @@ cinevault/
 │   ├── advanced.css
 │   ├── pro.css
 │   ├── custom.css
-│   └── ads.css
+│   ├── ads.css
+│   └── silent-button.css
 └── scripts/                # Modular JavaScript files
-    ├── config.js           # API keys and config
-    ├── api.js              # TMDB API calls
-    ├── auth.js             # Firebase authentication
-    ├── watch.js            # Watchlist logic
-    ├── app.js              # Main app initialization
+    ├── config.js           # Config, storage keys, achievements, global state
+    ├── api.js              # TMDB proxy & iTunes API calls
+    ├── auth.js             # Firebase authentication & Firestore sync
+    ├── watch.js            # Watch providers & streaming links
+    ├── app.js              # Main app initialization & UI wiring
     ├── episodes.js         # Episode tracking logic
     ├── reviews.js          # Review system
-    ├── visuals.js          # UI and visual enhancements
+    ├── visuals.js          # Top rated, backdrops, trailers, wall view
     ├── sounds.js           # UI sound effects
-    ├── discovery.js        # Genre explorer and trending
-    ├── advanced.js         # Imports and goals
-    ├── pro.js              # PWA and Pro features
-    ├── custom.js           # Custom themes and cursors
-    ├── ads.js              # Ad integrations
-    └── features.js         # Core feature toggles
+    ├── discovery.js        # Genre explorer, trending, recommendations
+    ├── advanced.js         # Continue watching, goals, release calendar, backup
+    ├── pro.js              # i18n, yearly wrap-up, PWA install, offline banner
+    ├── custom.js           # Extra themes, cursor, particles, smart collections
+    ├── ads.js              # Optional partner slot & legal notice
+    ├── features.js         # Ratings, collections, stats, achievements, calendar, share, filters
+    └── silent-button.js    # Animated signup gateway button & auth modal UI
+```

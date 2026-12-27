@@ -389,13 +389,6 @@
         if (sc && sc.classList.contains("on")) closeSmartCollections();
       }
     });
-
-    // Old swatch picker → sync with new theme picker
-    document.querySelectorAll(".swatch").forEach(function (sw) {
-      sw.addEventListener("click", function () {
-        applyThemePro(sw.dataset.accent);
-      });
-    });
   }
 
   /* =========================================================

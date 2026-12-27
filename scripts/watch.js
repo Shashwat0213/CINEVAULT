@@ -47,11 +47,11 @@
   /* =========================================================
      FETCH TMDB WATCH PROVIDERS (India region)
   ========================================================= */
-  async function fetchWatchProviders(tmdbId) {
+  async function fetchWatchProviders(tmdbId, isTV) {
     if (!CFG.TMDB_READY || !tmdbId) return null;
+    const mediaType = isTV ? "tv" : "movie";
     try {
-      const url = "https://api.themoviedb.org/3/movie/" + tmdbId +
-                  "/watch/providers?api_key=" + CFG.TMDB_KEY;
+      const url = CFG.TMDB_API_URL + "/" + mediaType + "/" + encodeURIComponent(tmdbId) + "/watch/providers";
       const res = await fetch(url);
       if (!res.ok) return null;
       const data = await res.json();
@@ -167,7 +167,8 @@
     // Fetch TMDB watch providers
     let watchData = null;
     if (movie.tmdbId) {
-      watchData = await fetchWatchProviders(movie.tmdbId);
+      const isTV = movie.type === "series" || movie.type === "tv";
+      watchData = await fetchWatchProviders(movie.tmdbId, isTV);
     }
 
     // Render

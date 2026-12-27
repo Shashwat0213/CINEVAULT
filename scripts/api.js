@@ -135,17 +135,26 @@
     } catch (err) { return null; }
   }
 
-  async function fetchSimilarMovies(tmdbId) {
+  async function fetchSimilarMovies(tmdbId, isTV) {
     if (!CFG.TMDB_READY || !tmdbId) return [];
+    const mediaType = isTV ? "tv" : "movie";
     try {
-      const res = await fetch(CFG.TMDB_API_URL + "/movie/" + tmdbId + "/similar?language=en-US&page=1");
+      const res = await fetch(CFG.TMDB_API_URL + "/" + mediaType + "/" + encodeURIComponent(tmdbId) + "/similar?language=en-US&page=1");
       if (!res.ok) return [];
       const data = await res.json();
       return (data.results || []).slice(0, 6).map(function (m) {
+        const title = isTV ? (m.name || m.original_name || "Untitled") : (m.title || m.original_title || "Untitled");
+        const dateStr = isTV ? m.first_air_date : m.release_date;
         return {
-          tmdbId: m.id, sourceId: "tmdb-" + m.id, type: "movie", title: m.title || m.original_title || "Untitled",
-          year: (m.release_date || "").slice(0, 4) || "—", releaseDate: m.release_date || "",
-          poster: posterUrl(m.poster_path, "w342"), overview: m.overview || "", rating: m.vote_average || 0
+          tmdbId: m.id,
+          sourceId: "tmdb-" + m.id,
+          type: isTV ? "series" : "movie",
+          title: title,
+          year: (dateStr || "").slice(0, 4) || "—",
+          releaseDate: dateStr || "",
+          poster: posterUrl(m.poster_path, "w342"),
+          overview: m.overview || "",
+          rating: m.vote_average || 0
         };
       });
     } catch (err) { return []; }

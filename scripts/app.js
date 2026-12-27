@@ -10,17 +10,19 @@
   const CFG = window.CV_CONFIG;
   const state = window.CV;
   const API = window.CV_API;
-  const AUTH = window.CV_AUTH;
-  const VISUALS = window.CV_VISUALS;
-  const DISCOVERY = window.CV_DISCOVERY;
-  const ADVANCED = window.CV_ADVANCED;
-  const PRO = window.CV_PRO;
-  const CUSTOM = window.CV_CUSTOM;
 
   if (!CFG || !state || !API) {
     console.error("❌ config.js / api.js not loaded before app.js");
     return;
   }
+
+  // Dynamic lookups so modules loaded after app.js always resolve
+  const getAuth = function () { return window.CV_AUTH; };
+  const getVisuals = function () { return window.CV_VISUALS; };
+  const getDiscovery = function () { return window.CV_DISCOVERY; };
+  const getAdvanced = function () { return window.CV_ADVANCED; };
+  const getPro = function () { return window.CV_PRO; };
+  const getCustom = function () { return window.CV_CUSTOM; };
 
   const $ = function (id) { return document.getElementById(id); };
   const KEYS = CFG.STORAGE_KEYS;
@@ -30,6 +32,16 @@
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
     });
+  }
+
+  function safeUrl(url) {
+    if (!url) return "";
+    try {
+      const parsed = new URL(String(url).trim(), window.location.origin);
+      return (parsed.protocol === "https:" || parsed.protocol === "http:") ? parsed.href : "";
+    } catch (e) {
+      return "";
+    }
   }
 
   function toast(msg, isError) {
@@ -65,9 +77,35 @@
     return m && (m.type === "series" || m.type === "tv");
   }
 
+  function historyKey(ts) {
+    const d = new Date(ts);
+    return d.getFullYear() + "-" +
+           String(d.getMonth() + 1).padStart(2, "0") + "-" +
+           String(d.getDate()).padStart(2, "0");
+  }
+
+  function addWatchHistoryEntry(ts) {
+    if (!ts) return;
+    const key = historyKey(ts);
+    state.watchHistory[key] = (state.watchHistory[key] || 0) + 1;
+    saveWatchHistory();
+  }
+
+  function removeWatchHistoryEntry(ts) {
+    if (!ts) return;
+    const key = historyKey(ts);
+    if (!state.watchHistory[key]) return;
+    state.watchHistory[key] -= 1;
+    if (state.watchHistory[key] <= 0) delete state.watchHistory[key];
+    saveWatchHistory();
+  }
+
   /* ============ STORAGE ============ */
   function saveVault() {
-    try { localStorage.setItem(KEYS.VAULT, JSON.stringify(state.vault)); } catch (e) {}
+    try {
+      localStorage.setItem(KEYS.VAULT, JSON.stringify(state.vault));
+      localStorage.setItem(KEYS.VAULT_UPDATED_AT, String(Date.now()));
+    } catch (e) {}
   }
   function loadVault() {
     try {
@@ -129,8 +167,9 @@
     }
 
     // Apply Discovery genre filter
-    if (DISCOVERY && DISCOVERY.applyGenreFilter) {
-      list = DISCOVERY.applyGenreFilter(list);
+    const discovery = getDiscovery();
+    if (discovery && discovery.applyGenreFilter) {
+      list = discovery.applyGenreFilter(list);
     }
 
     const af = state.advancedFilters;
@@ -201,8 +240,9 @@ function renderMovies() {
     li.dataset.id = m.id;
     li.style.animationDelay = (i * 0.03) + "s";
 
-    if (VISUALS && VISUALS.getGenreClass) {
-      const genreClass = VISUALS.getGenreClass(m.genre);
+    const visuals = getVisuals();
+    if (visuals && visuals.getGenreClass) {
+      const genreClass = visuals.getGenreClass(m.genre);
       if (genreClass) li.classList.add(genreClass);
     }
 
@@ -214,7 +254,7 @@ function renderMovies() {
     html +=   '<img src="' + esc(m.poster) + '" alt="' + esc(m.title) + '" loading="lazy">';
     html +=   '<div class="badge-status">' + statusMeta.label + '</div>';
     if (series) html += '<div class="badge-type">📺 Series</div>';
-    html +=   '<button class="btn-fav ' + (m.favorite ? 'on' : '') + '" data-fav="' + m.id + '">' + (m.favorite ? '❤️' : '♡') + '</button>';
+    html +=   '<button class="btn-fav ' + (m.favorite ? 'on' : '') + '" data-fav="' + esc(m.id) + '">' + (m.favorite ? '❤️' : '♡') + '</button>';
     html += '</div>';
     html += '<div class="movie-body">';
     html +=   '<h3 class="movie-title">' + esc(m.title) + '</h3>';
@@ -318,20 +358,25 @@ function renderAll() {
   renderMovies();
   updateStats();
 
+  const visuals = getVisuals();
+  const discovery = getDiscovery();
+  const advanced = getAdvanced();
+  const custom = getCustom();
+
   if (window.CV_FEATURES && window.CV_FEATURES.checkAchievements) {
     window.CV_FEATURES.checkAchievements();
   }
-  if (VISUALS && VISUALS.renderTopRated) {
-    VISUALS.renderTopRated();
+  if (visuals && visuals.renderTopRated) {
+    visuals.renderTopRated();
   }
-  if (DISCOVERY && DISCOVERY.renderAll) {
-    DISCOVERY.renderAll();
+  if (discovery && discovery.renderAll) {
+    discovery.renderAll();
   }
-  if (ADVANCED && ADVANCED.renderAll) {
-    ADVANCED.renderAll();
+  if (advanced && advanced.renderAll) {
+    advanced.renderAll();
   }
-  if (CUSTOM && CUSTOM.renderAll) {
-    CUSTOM.renderAll();
+  if (custom && custom.renderAll) {
+    custom.renderAll();
   }
 }
 
@@ -366,7 +411,8 @@ function toggleFav(id, event) {
   if (m.favorite && event && event.currentTarget) heartBurst(event.currentTarget);
   toast(m.favorite ? "❤️ Added to favorites" : "Removed from favorites");
   if (state.modalId === id) syncModalFav(id);
-  if (AUTH && AUTH.scheduleCloudSave) AUTH.scheduleCloudSave();
+  const auth = getAuth();
+  if (auth && auth.scheduleCloudSave) auth.scheduleCloudSave();
 }
 
 function syncModalFav(id) {
@@ -381,16 +427,15 @@ function syncModalFav(id) {
 function setStatus(id, status) {
   const m = state.vault.find(function (v) { return v.id === id; });
   if (!m) return;
+  const prevStatus = m.status;
   m.status = status;
-  if (status === "watched" && !m.watchedAt) {
+  if (status === "watched" && prevStatus !== "watched") {
     m.watchedAt = Date.now();
     m.lastWatched = Date.now();
-    const d = new Date(m.watchedAt);
-    const key = d.getFullYear() + "-" +
-                String(d.getMonth() + 1).padStart(2, "0") + "-" +
-                String(d.getDate()).padStart(2, "0");
-    state.watchHistory[key] = (state.watchHistory[key] || 0) + 1;
-    saveWatchHistory();
+    addWatchHistoryEntry(m.watchedAt);
+  } else if (prevStatus === "watched" && status !== "watched") {
+    removeWatchHistoryEntry(m.watchedAt);
+    m.watchedAt = null;
   }
   if (status === "watching") {
     m.lastWatched = Date.now();
@@ -398,7 +443,8 @@ function setStatus(id, status) {
   saveVault();
   renderAll();
   if (state.modalId === id) syncModalStatus();
-  if (AUTH && AUTH.scheduleCloudSave) AUTH.scheduleCloudSave();
+  const auth = getAuth();
+  if (auth && auth.scheduleCloudSave) auth.scheduleCloudSave();
 }
 
 function syncModalStatus() {
@@ -436,7 +482,8 @@ async function addMovieFromResult(result) {
   saveVault();
   renderAll();
   toast("✓ " + movie.title + " added" + (isTV ? " (Series)" : ""));
-  if (AUTH && AUTH.scheduleCloudSave) AUTH.scheduleCloudSave();
+  const auth = getAuth();
+  if (auth && auth.scheduleCloudSave) auth.scheduleCloudSave();
 }
 
 // ⬇️ Part 3 यहीं से शुरू
@@ -566,9 +613,11 @@ function openModal(id) {
   if (favBtn) favBtn.textContent = m.favorite ? "❤️ Favorited" : "♡ Favorite";
 
   const trailerBtn = $("btnTrailer");
+  const trailerQuickBtn = $("btnTrailerQuick");
   const watchBtn = $("btnWatch");
   const downloadBtn = $("btnDownload");
   if (trailerBtn) trailerBtn.style.display = m.trailerUrl ? "" : "none";
+  if (trailerQuickBtn) trailerQuickBtn.style.display = m.trailerUrl ? "" : "none";
   if (watchBtn) watchBtn.style.display = m.watchUrl ? "" : "none";
   if (downloadBtn) downloadBtn.style.display = m.downloadUrl ? "" : "none";
 
@@ -580,7 +629,7 @@ function openModal(id) {
     window.CV_FEATURES.setStars(m.userRating || 0);
   }
   if (window.CV_FEATURES && window.CV_FEATURES.loadSimilar) {
-    window.CV_FEATURES.loadSimilar(m.tmdbId);
+    window.CV_FEATURES.loadSimilar(m.tmdbId, series);
   }
   if (window.CV_WATCH && window.CV_WATCH.renderWatchSection) {
     window.CV_WATCH.renderWatchSection(m);
@@ -591,8 +640,9 @@ function openModal(id) {
   if (window.CV_REVIEWS && window.CV_REVIEWS.renderReviews) {
     window.CV_REVIEWS.renderReviews(m);
   }
-  if (VISUALS && VISUALS.renderBackdrop) {
-    VISUALS.renderBackdrop(m);
+  const visuals = getVisuals();
+  if (visuals && visuals.renderBackdrop) {
+    visuals.renderBackdrop(m);
   }
 
   const modal = $("movieModal");
@@ -684,6 +734,9 @@ function closeEdit() {
 function handleEditSubmit(event) {
   event.preventDefault();
 
+  const rawRating = parseFloat(getVal("fRating"));
+  const clampedRating = isNaN(rawRating) ? 0 : Math.max(0, Math.min(5, rawRating));
+
   const payload = {
     title: getVal("fTitle").trim(),
     year: getVal("fYear").trim(),
@@ -694,9 +747,9 @@ function handleEditSubmit(event) {
     trailerUrl: getVal("fTrailer").trim(),
     watchUrl: getVal("fWatch").trim(),
     downloadUrl: getVal("fDownload").trim(),
-    userRating: parseFloat(getVal("fRating")) || 0,
-    runtime: parseInt(getVal("fRuntime")) || 0,
-    totalEpisodes: parseInt(getVal("fTotalEpisodes")) || 0
+    userRating: clampedRating,
+    runtime: Math.max(0, parseInt(getVal("fRuntime"), 10) || 0),
+    totalEpisodes: Math.max(0, parseInt(getVal("fTotalEpisodes"), 10) || 0)
   };
 
   if (!payload.title) {
@@ -708,24 +761,32 @@ function handleEditSubmit(event) {
     const m = state.vault.find(function (v) { return v.id === state.editingId; });
     if (m) {
       m.title = payload.title;
-      m.year = payload.year || m.year || "—";
+      m.year = payload.year || "—";
       m.type = payload.type;
-      m.genre = payload.genre || m.genre;
-      m.poster = payload.poster || m.poster;
-      m.overview = payload.overview || m.overview;
+      m.genre = payload.genre;
+      m.poster = payload.poster;
+      m.overview = payload.overview;
       m.trailerUrl = payload.trailerUrl;
       m.watchUrl = payload.watchUrl;
       m.downloadUrl = payload.downloadUrl;
       m.userRating = payload.userRating;
-      m.runtime = payload.runtime || m.runtime;
-      if (payload.totalEpisodes) m.totalEpisodes = payload.totalEpisodes;
+      m.runtime = payload.runtime;
 
-      if (m.type === "series" && (!m.episodes || m.episodes.length === 0)) {
-        const total = m.totalEpisodes || 6;
-        m.episodes = [];
-        for (let i = 1; i <= total; i++) {
-          m.episodes.push({ number: i, title: "", watched: false, watchedAt: null, rating: 0 });
+      if (m.type === "series") {
+        const targetTotal = payload.totalEpisodes || m.totalEpisodes || 6;
+        if (!Array.isArray(m.episodes) || m.episodes.length === 0) {
+          m.episodes = [];
+          for (let i = 1; i <= targetTotal; i++) {
+            m.episodes.push({ number: i, title: "", watched: false, watchedAt: null, rating: 0 });
+          }
+        } else if (targetTotal > m.episodes.length) {
+          for (let i = m.episodes.length + 1; i <= targetTotal; i++) {
+            m.episodes.push({ number: i, title: "", watched: false, watchedAt: null, rating: 0 });
+          }
+        } else if (targetTotal < m.episodes.length && confirm("Reduce episodes from " + m.episodes.length + " to " + targetTotal + "? Extra episodes will be removed.")) {
+          m.episodes = m.episodes.slice(0, targetTotal);
         }
+        m.totalEpisodes = m.episodes.length;
       }
     }
     toast("✓ Updated");
@@ -774,7 +835,8 @@ function handleEditSubmit(event) {
   saveVault();
   renderAll();
   closeEdit();
-  if (AUTH && AUTH.scheduleCloudSave) AUTH.scheduleCloudSave();
+  const auth = getAuth();
+  if (auth && auth.scheduleCloudSave) auth.scheduleCloudSave();
 }
 
 function getVal(id) {
@@ -873,25 +935,27 @@ function bindEvents() {
   bindClick("btnTrailer", function () {
     if (!state.modalId) return;
     const m = state.vault.find(function (v) { return v.id === state.modalId; });
-    if (!m) return;
-    if (m.trailerUrl) {
-      if (VISUALS && VISUALS.openTrailerModal) {
-        VISUALS.openTrailerModal(m);
-      } else {
-        window.open(m.trailerUrl, "_blank", "noopener,noreferrer");
-      }
+    if (!m || !m.trailerUrl) return;
+    const visuals = getVisuals();
+    if (visuals && visuals.openTrailerModal) {
+      visuals.openTrailerModal(m);
+    } else {
+      const url = safeUrl(m.trailerUrl);
+      if (url) window.open(url, "_blank", "noopener,noreferrer");
+      else toast("Invalid trailer URL", true);
     }
   });
   bindClick("btnTrailerQuick", function () {
     if (!state.modalId) return;
     const m = state.vault.find(function (v) { return v.id === state.modalId; });
-    if (!m) return;
-    if (m.trailerUrl) {
-      if (VISUALS && VISUALS.openTrailerModal) {
-        VISUALS.openTrailerModal(m);
-      } else {
-        window.open(m.trailerUrl, "_blank", "noopener,noreferrer");
-      }
+    if (!m || !m.trailerUrl) return;
+    const visuals = getVisuals();
+    if (visuals && visuals.openTrailerModal) {
+      visuals.openTrailerModal(m);
+    } else {
+      const url = safeUrl(m.trailerUrl);
+      if (url) window.open(url, "_blank", "noopener,noreferrer");
+      else toast("Invalid trailer URL", true);
     }
   });
 
@@ -912,7 +976,8 @@ function bindEvents() {
       if (!m) return;
       m.notes = noteEl.value;
       saveVault();
-      if (AUTH && AUTH.scheduleCloudSave) AUTH.scheduleCloudSave();
+      const auth = getAuth();
+      if (auth && auth.scheduleCloudSave) auth.scheduleCloudSave();
     }, 600));
   }
 
@@ -947,10 +1012,15 @@ function bindEvents() {
   document.querySelectorAll(".swatch").forEach(function (sw) {
     sw.addEventListener("click", function () {
       const accent = sw.dataset.accent;
-      document.body.dataset.accent = accent;
-      document.querySelectorAll(".swatch").forEach(function (s) { s.classList.remove("active"); });
-      sw.classList.add("active");
-      try { localStorage.setItem(KEYS.THEME, accent); } catch (e) {}
+      const custom = getCustom();
+      if (custom && custom.applyTheme) {
+        custom.applyTheme(accent);
+      } else {
+        document.body.dataset.accent = accent;
+        document.querySelectorAll(".swatch").forEach(function (s) { s.classList.remove("active"); });
+        sw.classList.add("active");
+        try { localStorage.setItem(KEYS.THEME, accent); } catch (e) {}
+      }
     });
   });
 
@@ -973,24 +1043,24 @@ function bindEvents() {
       const releaseModal = $("releaseCalendarModal");
       const wrapModal = $("wrapUpModal");
       const smartModal = $("smartCollectionsModal");
-      const authOverlay = $("authOverlay");
+      const gatewayModal = $("authGatewayModal");
+      const visuals = getVisuals();
+      const custom = getCustom();
+      const pro = getPro();
+      const auth = getAuth();
 
       if (smartModal && smartModal.classList.contains("on")) {
-        if (CUSTOM && CUSTOM.closeSmartCollections) CUSTOM.closeSmartCollections();
+        if (custom && custom.closeSmartCollections) custom.closeSmartCollections();
       } else if (wrapModal && wrapModal.classList.contains("on")) {
-        if (PRO && PRO.closeWrapUp) PRO.closeWrapUp();
+        if (pro && pro.closeWrapUp) pro.closeWrapUp();
       } else if (releaseModal && releaseModal.classList.contains("on")) {
-        if (ADVANCED && ADVANCED.openReleaseCalendar) {
-          releaseModal.classList.remove("on");
-          document.body.style.overflow = "";
-        }
+        releaseModal.classList.remove("on");
+        document.body.style.overflow = "";
       } else if (goalsModal && goalsModal.classList.contains("on")) {
-        if (ADVANCED && ADVANCED.openGoalsModal) {
-          goalsModal.classList.remove("on");
-          document.body.style.overflow = "";
-        }
+        goalsModal.classList.remove("on");
+        document.body.style.overflow = "";
       } else if (trailerModal && trailerModal.classList.contains("on")) {
-        if (VISUALS && VISUALS.closeTrailerModal) VISUALS.closeTrailerModal();
+        if (visuals && visuals.closeTrailerModal) visuals.closeTrailerModal();
       } else if (reviewModal && reviewModal.classList.contains("on")) {
         if (window.CV_REVIEWS && window.CV_REVIEWS.closeReviewModal) window.CV_REVIEWS.closeReviewModal();
       } else if (episodesModal && episodesModal.classList.contains("on")) {
@@ -999,8 +1069,8 @@ function bindEvents() {
         closeModal();
       } else if (editModal && editModal.classList.contains("on")) {
         closeEdit();
-      } else if (authOverlay && authOverlay.classList.contains("open")) {
-        if (AUTH && AUTH.closeAuth) AUTH.closeAuth();
+      } else if (gatewayModal && gatewayModal.classList.contains("open")) {
+        if (auth && auth.closeAuth) auth.closeAuth();
       } else {
         closeDropdown();
       }
@@ -1024,18 +1094,26 @@ function bindClick(id, handler) {
 
 function openMovieLink(field) {
   const m = state.vault.find(function (v) { return v.id === state.modalId; });
-  if (m && m[field]) window.open(m[field], "_blank", "noopener,noreferrer");
+  if (!m || !m[field]) return;
+  const url = safeUrl(m[field]);
+  if (url) window.open(url, "_blank", "noopener,noreferrer");
+  else toast("Invalid link URL (must start with http:// or https://)", true);
 }
 
 function handleDelete() {
   if (!state.modalId) return;
   if (!confirm("Delete this from your vault?")) return;
+  const target = state.vault.find(function (v) { return v.id === state.modalId; });
+  if (target && target.status === "watched" && target.watchedAt) {
+    removeWatchHistoryEntry(target.watchedAt);
+  }
   state.vault = state.vault.filter(function (v) { return v.id !== state.modalId; });
   saveVault();
   renderAll();
   closeModal();
   toast("Deleted");
-  if (AUTH && AUTH.scheduleCloudSave) AUTH.scheduleCloudSave();
+  const auth = getAuth();
+  if (auth && auth.scheduleCloudSave) auth.scheduleCloudSave();
 }
 
 function handleSearchKeydown(e) {
@@ -1142,18 +1220,24 @@ function setupHeroParallax() {
       bindEvents();
       hideLoader();
 
-      if (AUTH && AUTH.bindUI) AUTH.bindUI();
-      if (AUTH && AUTH.init) AUTH.init();
+      const auth = getAuth();
+      if (auth && auth.bindUI) auth.bindUI();
+      if (auth && auth.init) auth.init();
 
       if (window.CV_FEATURES && window.CV_FEATURES.init) {
         window.CV_FEATURES.init();
       }
 
-      // Refresh all discovery/advanced sections after a delay
+      // Refresh all discovery/advanced sections after modules finish loading
       setTimeout(function () {
-        if (DISCOVERY && DISCOVERY.renderAll) DISCOVERY.renderAll();
-        if (ADVANCED && ADVANCED.renderAll) ADVANCED.renderAll();
-        if (CUSTOM && CUSTOM.renderAll) CUSTOM.renderAll();
+        const visuals = getVisuals();
+        const discovery = getDiscovery();
+        const advanced = getAdvanced();
+        const custom = getCustom();
+        if (visuals && visuals.renderTopRated) visuals.renderTopRated();
+        if (discovery && discovery.renderAll) discovery.renderAll();
+        if (advanced && advanced.renderAll) advanced.renderAll();
+        if (custom && custom.renderAll) custom.renderAll();
       }, 800);
 
       console.log("🎬 CineVault ready — " + state.vault.length + " items in vault");
@@ -1169,6 +1253,7 @@ function setupHeroParallax() {
   /* ============ EXPORTS ============ */
   window.CV_APP = {
     esc: esc,
+    safeUrl: safeUrl,
     toast: toast,
     isSeries: isSeries,
     renderAll: renderAll,
@@ -1180,6 +1265,8 @@ function setupHeroParallax() {
     loadCollections: loadCollections,
     saveAchievements: saveAchievements,
     saveWatchHistory: saveWatchHistory,
+    addWatchHistoryEntry: addWatchHistoryEntry,
+    removeWatchHistoryEntry: removeWatchHistoryEntry,
     addMovieFromResult: addMovieFromResult,
     openModal: openModal,
     closeModal: closeModal,

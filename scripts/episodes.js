@@ -296,6 +296,9 @@
     if (allWatched && movie.status !== "watched") {
       movie.status = "watched";
       movie.watchedAt = Date.now();
+      if (window.CV_APP && window.CV_APP.addWatchHistoryEntry) {
+        window.CV_APP.addWatchHistoryEntry(movie.watchedAt);
+      }
       if (window.CV_APP && window.CV_APP.saveVault) window.CV_APP.saveVault();
       if (window.CV_APP && window.CV_APP.renderAll) window.CV_APP.renderAll();
       triggerConfetti();

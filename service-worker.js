@@ -3,7 +3,7 @@
    Phase 6: Offline support + Caching strategy
 ========================================================= */
 
-const CACHE_VERSION = "cinevault-v1";
+const CACHE_VERSION = "cinevault-v3";
 const CACHE_NAME = CACHE_VERSION;
 
 // Files to cache for offline access
@@ -24,6 +24,8 @@ const STATIC_ASSETS = [
   "./styles/advanced.css",
   "./styles/pro.css",
   "./styles/custom.css",
+  "./styles/ads.css",
+  "./styles/silent-button.css",
 
   // Scripts
   "./scripts/config.js",
@@ -39,7 +41,9 @@ const STATIC_ASSETS = [
   "./scripts/advanced.js",
   "./scripts/pro.js",
   "./scripts/custom.js",
-  "./scripts/features.js"
+  "./scripts/ads.js",
+  "./scripts/features.js",
+  "./scripts/silent-button.js"
 ];
 
 /* =========================================================
@@ -52,10 +56,13 @@ self.addEventListener("install", function (event) {
   event.waitUntil(
     caches.open(CACHE_NAME).then(function (cache) {
       console.log("📦 Caching static assets");
-      return cache.addAll(STATIC_ASSETS).catch(function (err) {
-        console.warn("⚠️ Some assets failed to cache:", err);
-        // Continue even if some fail
-      });
+      return Promise.all(
+        STATIC_ASSETS.map(function (asset) {
+          return cache.add(asset).catch(function (err) {
+            console.warn("⚠️ Failed to cache asset:", asset, err);
+          });
+        })
+      );
     }).then(function () {
       console.log("✅ Service Worker installed");
       return self.skipWaiting();
@@ -92,7 +99,7 @@ self.addEventListener("activate", function (event) {
    Strategy:
    - HTML pages: Network first, fallback to cache
    - Static assets (CSS/JS): Cache first, fallback to network
-   - API calls (TMDB, Firebase): Network only (never cache)
+   - API calls (TMDB, Render proxy, Firebase): Network only (never cache)
    - Images: Cache first
 ========================================================= */
 self.addEventListener("fetch", function (event) {
@@ -105,9 +112,11 @@ self.addEventListener("fetch", function (event) {
   // Skip chrome-extension and other schemes
   if (!url.protocol.startsWith("http")) return;
 
-  // API calls: network only (TMDB, Firebase, iTunes, etc.)
+  // API calls: network only (TMDB, Render proxy, Firebase, iTunes, etc.)
   if (
     url.hostname.includes("api.themoviedb.org") ||
+    url.hostname.includes("cinevault-d4vl.onrender.com") ||
+    url.pathname.startsWith("/api/tmdb") ||
     url.hostname.includes("itunes.apple.com") ||
     url.hostname.includes("firebase") ||
     url.hostname.includes("googleapis.com") ||

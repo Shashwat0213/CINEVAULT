@@ -28,6 +28,8 @@ const FIREBASE_CONFIG = {
 ========================================================= */
 const STORAGE_KEYS = {
   VAULT: "cv_vault_v4",
+  VAULT_UPDATED_AT: "cv_vault_updated_at_v4",
+  LAST_UID: "cv_last_uid_v4",
   COLLECTIONS: "cv_collections_v4",
   ACHIEVEMENTS: "cv_achievements_v4",
   THEME: "cv_theme_v4",
@@ -60,8 +62,8 @@ const ACHIEVEMENTS_LIST = [
   { id: "first_favorite",  name: "Love at First Sight",   icon: "❤️", desc: "Favorite a movie",             check: v => v.filter(m => m.favorite).length >= 1 },
   { id: "ten_favorites",   name: "Heart Collector",       icon: "💖", desc: "Favorite 10 movies",           check: v => v.filter(m => m.favorite).length >= 10 },
   { id: "hundred_hours",   name: "Marathon Runner",       icon: "⏱️", desc: "Watch 100 hours",              check: v => v.filter(m => m.status === "watched").reduce((s, m) => s + (m.runtime || 120), 0) >= 6000 },
-  { id: "five_star",       name: "Perfectionist",         icon: "⭐", desc: "Give a movie 5 stars",         check: v => v.some(m => m.userRating === 5) },
-  { id: "critic",          name: "The Critic",            icon: "📝", desc: "Rate 25 movies",               check: v => v.filter(m => m.userRating > 0).length >= 25 },
+  { id: "five_star",       name: "Perfectionist",         icon: "⭐", desc: "Give a movie 5 stars",         check: v => v.some(m => Number(m.userRating) === 5) },
+  { id: "critic",          name: "The Critic",            icon: "📝", desc: "Rate 25 movies",               check: v => v.filter(m => Number(m.userRating) > 0).length >= 25 },
   { id: "collector",       name: "Collection Curator",    icon: "📚", desc: "Create a collection",          check: () => {
       try { return JSON.parse(localStorage.getItem(STORAGE_KEYS.COLLECTIONS) || "[]").length >= 1; }
       catch(e) { return false; }
@@ -92,8 +94,8 @@ const FIREBASE_READY = (
   !FIREBASE_CONFIG.projectId.startsWith("YOUR_")
 );
 
-// TMDB_READY ab true rahega kyunki backend URL set hai
-const TMDB_READY = true; 
+// TMDB_READY is true when the backend proxy URL is configured
+const TMDB_READY = Boolean(TMDB_API_URL && !TMDB_API_URL.startsWith("YOUR_")); 
 
 /* =========================================================
    📊 GLOBAL STATE

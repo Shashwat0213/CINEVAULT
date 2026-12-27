@@ -11,6 +11,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Poppins:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
 
+<link rel="icon" type="image/jpeg" href="IMG-20261102-WA8582.jpg">
 <link rel="manifest" href="manifest.json">
 
 <link rel="stylesheet" href="styles/main.css">
@@ -97,22 +98,24 @@
     <div id="gatewayFormContainer">
       <h2 class="gateway-title" id="gatewayTitle">Join CineVault</h2>
       <p class="gateway-sub" id="gatewaySub">Create an account to start tracking your universe.</p>
-      
-      <div id="gatewayNameField" style="display:none;">
-        <input type="text" id="gatewayName" class="gateway-input" placeholder="Your Name">
-      </div>
-      <input type="email" id="gatewayEmail" class="gateway-input" placeholder="Email Address">
-      <input type="password" id="gatewayPassword" class="gateway-input" placeholder="Password">
-      
-      <button class="gateway-btn" id="gatewaySubmitBtn">Sign Up</button>
-      
+
+      <form id="gatewayForm">
+        <div id="gatewayNameField">
+          <input type="text" id="gatewayName" class="gateway-input" placeholder="Your Name" autocomplete="name">
+        </div>
+        <input type="email" id="gatewayEmail" class="gateway-input" placeholder="Email Address" autocomplete="email">
+        <input type="password" id="gatewayPassword" class="gateway-input" placeholder="Password" autocomplete="current-password">
+
+        <button type="submit" class="gateway-btn" id="gatewaySubmitBtn" data-mode="signup">Sign Up</button>
+      </form>
+
       <div class="gateway-divider">OR</div>
-      
-      <button class="gateway-google" id="gatewayGoogleBtn">
+
+      <button type="button" class="gateway-google" id="gatewayGoogleBtn">
         <svg width="18" height="18" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.611 20.083H42V20H24v8h11.303c-1.649 4.657-6.08 8-11.303 8-6.627 0-12-5.373-12-12s5.373-12 12-12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 12.955 4 4 12.955 4 24s8.955 20 20 20 20-8.955 20-20c0-1.341-.138-2.65-.389-3.917z"/><path fill="#FF3D00" d="M6.306 14.691l6.571 4.819C14.655 15.108 18.961 12 24 12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 16.318 4 9.656 8.337 6.306 14.691z"/><path fill="#4CAF50" d="M24 44c5.166 0 9.86-1.977 13.409-5.192l-6.19-5.238A11.91 11.91 0 0 1 24 36c-5.202 0-9.619-3.317-11.283-7.946l-6.522 5.025C9.505 39.556 16.227 44 24 44z"/><path fill="#1976D2" d="M43.611 20.083H42V20H24v8h11.303a12.04 12.04 0 0 1-4.087 5.571l.003-.002 6.19 5.238C36.971 39.205 44 34 44 24c0-1.341-.138-2.65-.389-3.917z"/></svg>
         Continue with Google
       </button>
-      
+
       <div class="gateway-toggle">
         <span id="gatewayToggleText">Already have an account? </span><span id="gatewaySwitchBtn">Login</span>
       </div>
@@ -130,9 +133,15 @@
     </div>
     <div class="actions">
       <button class="btn btn-icon" id="soundToggleBtn" title="Sound On/Off">🔊</button>
+      <button class="btn btn-icon" id="collectionsBtn" title="Collections">🗂️</button>
       <button class="btn btn-icon" id="statsBtn" title="Statistics">📊</button>
+      <button class="btn btn-icon" id="goalsBtn" title="Watch Goals">🎯</button>
       <button class="btn btn-icon" id="achievementsBtn" title="Achievements">🏆</button>
-      <button class="btn btn-icon" id="calendarBtn" title="Calendar">📅</button>
+      <button class="btn btn-icon" id="calendarBtn" title="Watch Calendar">📅</button>
+      <button class="btn btn-icon" id="releaseCalendarBtn" title="Upcoming Releases">🗓️</button>
+      <button class="btn btn-icon" id="shareBtn" title="Share Vault">🔗</button>
+      <button class="btn btn-icon" id="exportBtn" title="Export Backup">⬇️</button>
+      <button class="btn btn-icon" id="importBtn" title="Import Backup">⬆️</button>
       <button class="btn btn-icon" id="wallViewBtn" title="Toggle Wall View">🌌</button>
       <button class="btn btn-icon" id="themeToggle" title="Light/Dark">🌙</button>
       
@@ -253,6 +262,31 @@
     </div>
     <div class="trending-scroll" id="trendingScroll"></div>
   </section>
+
+  <!-- RECOMMENDATIONS (Phase 4) -->
+  <section class="recommendations-section" id="recommendationsSection" style="display:none">
+    <div class="recommendations-header">
+      <h2>💡 For You</h2>
+      <span>Based on your taste</span>
+    </div>
+    <div class="recommendations-scroll" id="recommendationsScroll"></div>
+  </section>
+
+  <!-- GENRE EXPLORER (Phase 4) -->
+  <section class="genre-explorer-section" id="genreExplorerSection" style="display:none">
+    <div class="genre-explorer-header">
+      <h2>🎭 Explore Genres</h2>
+      <span id="genreExplorerCount">0 genres</span>
+    </div>
+    <div class="genre-chips-scroll" id="genreChipsScroll"></div>
+    <div class="active-genre-filter" id="activeGenreFilter" style="display:none">
+      <span>Filtering by: <strong id="activeGenreName"></strong></span>
+      <button class="btn btn-sm" id="clearGenreFilter">✕ Clear</button>
+    </div>
+  </section>
+
+  <!-- WATCH GOALS (Phase 5) -->
+  <section class="watch-goals-section" id="watchGoalsSection" style="display:none"></section>
 
   <!-- STATS -->
   <section class="stats" id="stats">
@@ -591,8 +625,8 @@
           <input id="fRuntime" type="number" min="0" max="500" placeholder="120">
         </div>
         <div class="form-field">
-          <label>My Rating (0-10)</label>
-          <input id="fRating" type="number" min="0" max="10" step="0.5" placeholder="8.5">
+          <label>My Rating (0-5)</label>
+          <input id="fRating" type="number" min="0" max="5" step="0.5" placeholder="4.5">
         </div>
       </div>
       <div class="form-actions">
@@ -751,6 +785,21 @@
     <div class="auth-brand" style="margin-bottom:8px">📚 AUTO COLLECTIONS</div>
     <h2 class="modal-title" style="font-size:1.7rem;margin-bottom:18px">Smart Playlists</h2>
     <div id="smartCollectionsList" class="smart-collections-list"></div>
+  </div>
+</div>
+
+<!-- WATCH GOALS MODAL -->
+<div class="modal" id="goalsModal" role="dialog" aria-hidden="true">
+  <div class="modal-box" style="max-width:560px">
+    <button class="modal-close" id="goalsClose">✕</button>
+    <div class="auth-brand" style="margin-bottom:8px">🎯 WATCH GOALS</div>
+    <h2 class="modal-title" style="font-size:1.7rem;margin-bottom:18px">Your Targets</h2>
+    <div id="goalsList" class="goals-list"></div>
+    <div class="collection-create" style="margin-top:16px">
+      <input id="newGoalName" placeholder="e.g. Watch 20 movies or 50 hours" maxlength="60">
+      <input id="newGoalTarget" type="number" min="1" placeholder="Target" style="max-width:110px">
+      <button class="btn btn-primary" id="newGoalBtn">+ Add</button>
+    </div>
   </div>
 </div>
 

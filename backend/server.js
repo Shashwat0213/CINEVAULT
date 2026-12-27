@@ -4,19 +4,102 @@ const axios = require('axios');
 require('dotenv').config();
 
 const app = express();
-app.use(cors()); // Frontend ko allow karne ke liye
+
+// Restrict CORS via ALLOWED_ORIGINS (comma-separated) when deployed
+const allowedOrigins = process.env.ALLOWED_ORIGINS
+    ? process.env.ALLOWED_ORIGINS.split(',').map(o => o.trim()).filter(Boolean)
+    : null;
+
+app.use(cors({
+    origin: function (origin, callback) {
+        if (!origin || !allowedOrigins || allowedOrigins.includes(origin)) {
+            return callback(null, true);
+        }
+        return callback(new Error('Origin not allowed by CORS'));
+    }
+}));
+
+// Simple in-memory rate limiter (60 requests / minute per IP)
+const RATE_LIMIT_WINDOW_MS = 60 * 1000;
+const RATE_LIMIT_MAX = 60;
+const ipHits = new Map();
+
+app.use('/api/tmdb', (req, res, next) => {
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    const now = Date.now();
+    const record = ipHits.get(ip);
+
+    if (!record || now > record.resetAt) {
+        ipHits.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+        return next();
+    }
+
+    if (record.count >= RATE_LIMIT_MAX) {
+        return res.status(429).json({ error: 'Too many requests' });
+    }
+
+    record.count += 1;
+    return next();
+});
+
+// Periodically prune expired rate-limit entries
+setInterval(() => {
+    const now = Date.now();
+    for (const [ip, record] of ipHits.entries()) {
+        if (now > record.resetAt) ipHits.delete(ip);
+    }
+}, RATE_LIMIT_WINDOW_MS).unref();
+
+// Strict allowlist of TMDB endpoints used by CineVault
+const ALLOWED_ENDPOINTS = [
+    /^search\/multi$/,
+    /^(movie|tv)\/\d+$/,
+    /^(movie|tv)\/\d+\/(credits|videos|similar|watch\/providers)$/,
+    /^discover\/movie$/
+];
+
+app.get('/health', (req, res) => {
+    res.json({
+        status: 'ok',
+        tmdbConfigured: Boolean(process.env.TMDB_API_KEY)
+    });
+});
 
 // TMDB Proxy
 app.get('/api/tmdb/*', async (req, res) => {
+    if (!process.env.TMDB_API_KEY) {
+        return res.status(503).json({ error: 'TMDB API key is not configured on server' });
+    }
+
+    const endpoint = String(req.params[0] || '').replace(/^\/+|\/+$/g, '');
+    if (!endpoint || endpoint.includes('..') || !ALLOWED_ENDPOINTS.some(re => re.test(endpoint))) {
+        return res.status(400).json({ error: 'Unsupported TMDB endpoint' });
+    }
+
+    // Never let clients override the server API key
+    const queryParams = { ...req.query };
+    delete queryParams.api_key;
+    queryParams.api_key = process.env.TMDB_API_KEY;
+
     try {
-        const endpoint = req.params[0];
-        const queryParams = { ...req.query, api_key: process.env.TMDB_API_KEY };
-        const response = await axios.get(`https://api.themoviedb.org/3/${endpoint}`, { params: queryParams });
-        res.json(response.data);
+        const response = await axios.get(`https://api.themoviedb.org/3/${endpoint}`, {
+            params: queryParams,
+            timeout: 10000
+        });
+        return res.json(response.data);
     } catch (error) {
-        res.status(500).json({ error: "TMDB fetch failed" });
+        if (error.response) {
+            const status = error.response.status;
+            if ([400, 401, 403, 404, 429].includes(status)) {
+                return res.status(status).json({ error: 'TMDB request failed' });
+            }
+        }
+        return res.status(502).json({ error: 'TMDB fetch failed' });
     }
 });
 
 const PORT = process.env.PORT || 3000;
+if (!process.env.TMDB_API_KEY) {
+    console.warn('⚠️ TMDB_API_KEY is not set. /api/tmdb/* requests will return 503.');
+}
 app.listen(PORT, () => console.log(`Backend running on port ${PORT}`));
