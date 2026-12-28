@@ -42,11 +42,34 @@ app.use('/api/tmdb', (req, res, next) => {
     return next();
 });
 
-// Periodically prune expired rate-limit entries
+// Bounded in-memory response cache (10 min TTL, max 500 entries)
+const CACHE_TTL_MS = 10 * 60 * 1000;
+const CACHE_MAX_ENTRIES = 500;
+const responseCache = new Map();
+
+function buildCacheKey(endpoint, query) {
+    const clean = { ...query };
+    delete clean.api_key;
+    const sorted = Object.keys(clean).sort().map(k => `${k}=${clean[k]}`).join('&');
+    return `${endpoint}?${sorted}`;
+}
+
+function setCachedResponse(key, data) {
+    if (responseCache.size >= CACHE_MAX_ENTRIES) {
+        const oldestKey = responseCache.keys().next().value;
+        if (oldestKey !== undefined) responseCache.delete(oldestKey);
+    }
+    responseCache.set(key, { data, expiresAt: Date.now() + CACHE_TTL_MS });
+}
+
+// Periodically prune expired rate-limit and cache entries
 setInterval(() => {
     const now = Date.now();
     for (const [ip, record] of ipHits.entries()) {
         if (now > record.resetAt) ipHits.delete(ip);
+    }
+    for (const [key, entry] of responseCache.entries()) {
+        if (now > entry.expiresAt) responseCache.delete(key);
     }
 }, RATE_LIMIT_WINDOW_MS).unref();
 
@@ -85,6 +108,13 @@ app.get('/api/tmdb/*', async (req, res) => {
         return res.status(400).json({ error: 'Unsupported TMDB endpoint' });
     }
 
+    const cacheKey = buildCacheKey(endpoint, req.query);
+    const cached = responseCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+        res.set('X-Cache', 'HIT');
+        return res.json(cached.data);
+    }
+
     // Never let clients override the server API key
     const queryParams = { ...req.query };
     delete queryParams.api_key;
@@ -95,6 +125,8 @@ app.get('/api/tmdb/*', async (req, res) => {
             params: queryParams,
             timeout: 10000
         });
+        setCachedResponse(cacheKey, response.data);
+        res.set('X-Cache', 'MISS');
         return res.json(response.data);
     } catch (error) {
         if (error.response) {

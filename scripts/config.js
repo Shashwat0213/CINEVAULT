@@ -117,6 +117,7 @@ const CV = {
   modalId: null,
   editingId: null,
   addToCollectionMovieId: null,
+  activeCollectionFilter: null,
 
   // Advanced filters
   advancedFilters: {

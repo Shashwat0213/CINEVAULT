@@ -15,18 +15,98 @@
     return "https://image.tmdb.org/t/p/" + (size || "w500") + path;
   }
 
-  // Ab saari calls Render ke through jayengi
+  let activeSearchController = null;
+  let tmdbStatus = CFG.TMDB_READY ? "unknown" : "disabled"; // unknown | online | offline | disabled
+
+  function getBackendOrigin() {
+    try {
+      return new URL(CFG.TMDB_API_URL).origin;
+    } catch (e) {
+      return "";
+    }
+  }
+
+  async function fetchWithTimeout(url, options, timeoutMs) {
+    options = options || {};
+    const ms = timeoutMs || 12000;
+    if (typeof AbortController === "undefined") {
+      return fetch(url, options);
+    }
+
+    const controller = new AbortController();
+    const externalSignal = options.signal;
+    if (externalSignal) {
+      if (externalSignal.aborted) {
+        controller.abort();
+      } else {
+        externalSignal.addEventListener("abort", function () { controller.abort(); }, { once: true });
+      }
+    }
+
+    const timer = setTimeout(function () { controller.abort(); }, ms);
+    try {
+      return await fetch(url, Object.assign({}, options, { signal: controller.signal }));
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function prewarmTMDB() {
+    if (!CFG.TMDB_READY) {
+      tmdbStatus = "disabled";
+      return { ok: false, status: tmdbStatus };
+    }
+    const origin = getBackendOrigin();
+    if (!origin) {
+      tmdbStatus = "offline";
+      return { ok: false, status: tmdbStatus };
+    }
+
+    try {
+      // Allow up to 60s for Render free-tier cold start
+      const res = await fetchWithTimeout(origin + "/health", {}, 60000);
+      if (res.ok) {
+        const data = await res.json().catch(function () { return {}; });
+        if (data && data.tmdbConfigured === false) {
+          tmdbStatus = "offline";
+          return { ok: false, status: tmdbStatus };
+        }
+        tmdbStatus = "online";
+        return { ok: true, status: tmdbStatus };
+      }
+      tmdbStatus = "offline";
+      return { ok: false, status: tmdbStatus };
+    } catch (err) {
+      tmdbStatus = "offline";
+      return { ok: false, status: tmdbStatus };
+    }
+  }
+
+  function getTMDBStatus() {
+    return tmdbStatus;
+  }
+
+  // Ab saari calls Render ke through jayengi (with AbortController timeout & cancellation)
   async function searchTMDB(query) {
     if (!CFG.TMDB_READY) return null;
     const q = sanitize(query);
     if (!q || q.length < 2) return null;
 
-    // Render Proxy URL
+    if (activeSearchController) {
+      try { activeSearchController.abort(); } catch (e) {}
+    }
+    activeSearchController = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const signal = activeSearchController ? activeSearchController.signal : undefined;
+
     const url = CFG.TMDB_API_URL + "/search/multi?query=" + encodeURIComponent(q) + "&include_adult=false&language=en-US&page=1";
 
     try {
-      const res = await fetch(url);
-      if (!res.ok) return null;
+      const res = await fetchWithTimeout(url, { signal: signal }, 25000);
+      if (!res.ok) {
+        tmdbStatus = "offline";
+        return null;
+      }
+      tmdbStatus = "online";
       const data = await res.json();
       if (!data.results) return [];
 
@@ -57,6 +137,10 @@
         };
       });
     } catch (err) {
+      if (err && err.name === "AbortError" && signal && signal.aborted) {
+        return { aborted: true };
+      }
+      tmdbStatus = "offline";
       return null;
     }
   }
@@ -66,7 +150,7 @@
     if (!q || q.length < 2) return [];
     const url = "https://itunes.apple.com/search?term=" + encodeURIComponent(q) + "&media=movie&entity=movie&limit=" + CFG.APP_CONFIG.maxResults;
     try {
-      const res = await fetch(url);
+      const res = await fetchWithTimeout(url, {}, 12000);
       if (!res.ok) throw new Error("iTunes HTTP " + res.status);
       const data = await res.json();
       return (data.results || []).map(function (m) {
@@ -85,6 +169,7 @@
 
   async function searchMovies(query) {
     const tmdb = await searchTMDB(query);
+    if (tmdb && tmdb.aborted) return tmdb;
     if (tmdb !== null && tmdb.length > 0) return tmdb;
     return searchiTunes(query);
   }
@@ -92,13 +177,13 @@
   async function fetchTMDBDetails(tmdbId, isTV) {
     if (!CFG.TMDB_READY || !tmdbId) return null;
     const mediaType = isTV ? "tv" : "movie";
-    const base = CFG.TMDB_API_URL + "/" + mediaType + "/" + tmdbId;
+    const base = CFG.TMDB_API_URL + "/" + mediaType + "/" + encodeURIComponent(tmdbId);
 
     try {
       const [dR, cR, vR] = await Promise.all([
-        fetch(base + ""),
-        fetch(base + "/credits"),
-        fetch(base + "/videos")
+        fetchWithTimeout(base + "", {}, 15000),
+        fetchWithTimeout(base + "/credits", {}, 15000),
+        fetchWithTimeout(base + "/videos", {}, 15000)
       ]);
 
       const details = dR.ok ? await dR.json() : null;
@@ -126,11 +211,30 @@
       if (details && details.runtime) runtime = details.runtime;
       else if (details && details.episode_run_time && details.episode_run_time[0]) runtime = details.episode_run_time[0];
 
+      const seasons = (isTV && details && Array.isArray(details.seasons))
+        ? details.seasons
+            .filter(function (s) { return s.season_number > 0 && s.episode_count > 0; })
+            .map(function (s) {
+              return {
+                number: s.season_number,
+                name: s.name || ("Season " + s.season_number),
+                episodeCount: s.episode_count
+              };
+            })
+        : [];
+
       return {
-        runtime: runtime, genre: genre, overview: (details && details.overview) || "",
-        tmdbRating: (details && details.vote_average) || 0, trailerUrl: trailerUrl, cast: cast,
-        director: director, releaseDate: (details && (details.release_date || details.first_air_date)) || "",
-        totalEpisodes: details ? details.number_of_episodes : 0, totalSeasons: details ? details.number_of_seasons : 0
+        runtime: runtime,
+        genre: genre,
+        overview: (details && details.overview) || "",
+        tmdbRating: (details && details.vote_average) || 0,
+        trailerUrl: trailerUrl,
+        cast: cast,
+        director: director,
+        releaseDate: (details && (details.release_date || details.first_air_date)) || "",
+        totalEpisodes: details ? details.number_of_episodes : 0,
+        totalSeasons: details ? details.number_of_seasons : 0,
+        seasons: seasons
       };
     } catch (err) { return null; }
   }
@@ -139,7 +243,7 @@
     if (!CFG.TMDB_READY || !tmdbId) return [];
     const mediaType = isTV ? "tv" : "movie";
     try {
-      const res = await fetch(CFG.TMDB_API_URL + "/" + mediaType + "/" + encodeURIComponent(tmdbId) + "/similar?language=en-US&page=1");
+      const res = await fetchWithTimeout(CFG.TMDB_API_URL + "/" + mediaType + "/" + encodeURIComponent(tmdbId) + "/similar?language=en-US&page=1", {}, 12000);
       if (!res.ok) return [];
       const data = await res.json();
       return (data.results || []).slice(0, 6).map(function (m) {
@@ -176,14 +280,45 @@
     };
 
     if (isSeries) {
-      const total = extra.totalEpisodes || 6;
-      movie.totalEpisodes = total;
-      movie.totalSeasons = extra.totalSeasons || 0;
       movie.episodes = [];
-      for (let i = 1; i <= total; i++) movie.episodes.push({ number: i, watched: false, watchedAt: null, rating: 0 });
+      if (Array.isArray(extra.seasons) && extra.seasons.length > 0) {
+        movie.totalSeasons = extra.seasons.length;
+        movie.seasons = extra.seasons;
+        extra.seasons.forEach(function (s) {
+          for (let ep = 1; ep <= s.episodeCount; ep++) {
+            movie.episodes.push({
+              season: s.number,
+              number: ep,
+              title: "",
+              watched: false,
+              watchedAt: null,
+              rating: 0
+            });
+          }
+        });
+        movie.totalEpisodes = movie.episodes.length;
+      } else {
+        const total = extra.totalEpisodes || 6;
+        movie.totalEpisodes = total;
+        movie.totalSeasons = extra.totalSeasons || 0;
+        for (let i = 1; i <= total; i++) {
+          movie.episodes.push({ number: i, title: "", watched: false, watchedAt: null, rating: 0 });
+        }
+      }
     }
     return movie;
   }
 
-  window.CV_API = { searchMovies, searchTMDB, searchiTunes, fetchTMDBDetails, fetchSimilarMovies, buildMovieObject, posterUrl };
+  window.CV_API = {
+    searchMovies,
+    searchTMDB,
+    searchiTunes,
+    fetchTMDBDetails,
+    fetchSimilarMovies,
+    buildMovieObject,
+    posterUrl,
+    fetchWithTimeout,
+    prewarmTMDB,
+    getTMDBStatus
+  };
 })();

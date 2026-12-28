@@ -304,10 +304,11 @@
           if (!col) return;
 
           playSound("whoosh", 0.2);
+          closeSmartCollections();
 
-          // Show collection as alert with titles
-          const titles = col.movies.map(function (m) { return "• " + m.title; }).join("\n");
-          alert("📚 " + col.name + "\n\n" + titles);
+          if (window.CV_APP && window.CV_APP.setCollectionFilter) {
+            window.CV_APP.setCollectionFilter(col.name, col.movies.map(function (m) { return m.id; }));
+          }
         });
       });
     }
@@ -351,23 +352,27 @@
      BIND UI
   ========================================================== */
   function bindUI() {
-    // Smart Collections - create button in header
+    // Smart Collections - place inside Tools menu if available
+    const toolsMenu = $("headerToolsMenu");
     const actions = document.querySelector(".actions");
-    if (actions && !$("smartCollectionsBtn")) {
+    if (!$("smartCollectionsBtn")) {
       const btn = document.createElement("button");
-      btn.className = "btn btn-icon";
       btn.id = "smartCollectionsBtn";
       btn.title = "Smart Collections";
-      btn.textContent = "📚";
       btn.addEventListener("click", function () {
         playSound("click", 0.25);
         openSmartCollections();
       });
-      const themeToggle = $("themeToggle");
-      if (themeToggle) {
-        actions.insertBefore(btn, themeToggle);
-      } else {
-        actions.appendChild(btn);
+      if (toolsMenu) {
+        btn.className = "tools-item";
+        btn.textContent = "📚 Smart Collections";
+        toolsMenu.appendChild(btn);
+      } else if (actions) {
+        btn.className = "btn btn-icon";
+        btn.textContent = "📚";
+        const themeToggle = $("themeToggle");
+        if (themeToggle) actions.insertBefore(btn, themeToggle);
+        else actions.appendChild(btn);
       }
     }
 

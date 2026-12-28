@@ -52,7 +52,10 @@
     const mediaType = isTV ? "tv" : "movie";
     try {
       const url = CFG.TMDB_API_URL + "/" + mediaType + "/" + encodeURIComponent(tmdbId) + "/watch/providers";
-      const res = await fetch(url);
+      const fetcher = (window.CV_API && window.CV_API.fetchWithTimeout)
+        ? function (u) { return window.CV_API.fetchWithTimeout(u, {}, 12000); }
+        : fetch;
+      const res = await fetcher(url);
       if (!res.ok) return null;
       const data = await res.json();
       return (data.results && data.results.IN) ? data.results.IN : null;

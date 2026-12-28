@@ -11,7 +11,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Poppins:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
 
-<link rel="icon" type="image/jpeg" href="IMG-20261102-WA8582.jpg">
+<link rel="icon" type="image/png" sizes="96x96" href="icons/icon-96.png">
+<link rel="apple-touch-icon" sizes="192x192" href="icons/icon-192.png">
 <link rel="manifest" href="manifest.json">
 
 <link rel="stylesheet" href="styles/main.css">
@@ -53,17 +54,29 @@
 }
 .gateway-close:hover { color: #ff4444; transform: rotate(90deg); }
 .gateway-title { font-family: "Bebas Neue", sans-serif; font-size: 2.5rem; color: #ffb800; letter-spacing: 2px; margin-bottom: 8px; }
-.gateway-sub { color: #a39bbf; font-size: 0.9rem; margin-bottom: 30px; }
+.gateway-sub { color: #a39bbf; font-size: 0.9rem; margin-bottom: 24px; }
 .gateway-input {
-  width: 100%; padding: 16px 20px; margin-bottom: 16px;
+  width: 100%; padding: 16px 20px; margin-bottom: 14px;
   background: rgba(0,0,0,0.4); border: 1px solid rgba(255,255,255,0.1);
   border-radius: 12px; color: #fff; font-family: inherit; font-size: 1rem; outline: none; transition: 0.3s;
 }
 .gateway-input:focus { border-color: #ffb800; box-shadow: 0 0 15px rgba(255,184,0,0.2); }
+.gateway-msg {
+  display: none; margin-bottom: 12px; padding: 10px 14px; border-radius: 10px;
+  font-size: 0.82rem; font-weight: 600; text-align: left;
+}
+.gateway-msg.err { background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.45); color: #fca5a5; }
+.gateway-msg.ok { background: rgba(34, 197, 94, 0.14); border: 1px solid rgba(34, 197, 94, 0.45); color: #86efac; }
+.gateway-forgot-wrap { text-align: right; margin: -6px 0 10px; }
+.gateway-forgot {
+  display: none; background: none; border: none; color: #a39bbf; font-size: 0.78rem;
+  font-weight: 600; cursor: pointer; padding: 2px 4px;
+}
+.gateway-forgot:hover { color: #ffb800; text-decoration: underline; }
 .gateway-btn {
   width: 100%; padding: 16px; background: linear-gradient(135deg, #ffb800, #ff8c42);
   color: #0a0614; font-weight: 800; font-size: 1rem; border: none; border-radius: 12px;
-  cursor: pointer; transition: 0.3s; margin-top: 10px; text-transform: uppercase; letter-spacing: 1px;
+  cursor: pointer; transition: 0.3s; margin-top: 8px; text-transform: uppercase; letter-spacing: 1px;
 }
 .gateway-btn:hover { transform: translateY(-2px); box-shadow: 0 10px 30px rgba(255,184,0,0.4); }
 .gateway-divider { display: flex; align-items: center; gap: 10px; color: #6f6789; font-size: 0.8rem; margin: 20px 0; }
@@ -105,6 +118,10 @@
         </div>
         <input type="email" id="gatewayEmail" class="gateway-input" placeholder="Email Address" autocomplete="email">
         <input type="password" id="gatewayPassword" class="gateway-input" placeholder="Password" autocomplete="current-password">
+        <div class="gateway-forgot-wrap">
+          <button type="button" class="gateway-forgot" id="gatewayForgotBtn">Forgot Password?</button>
+        </div>
+        <div class="gateway-msg" id="gatewayMsg" role="alert"></div>
 
         <button type="submit" class="gateway-btn" id="gatewaySubmitBtn" data-mode="signup">Sign Up</button>
       </form>
@@ -129,24 +146,32 @@
   <header class="top-bar">
     <div class="brand">
       <div class="brand-name">🎬 CineVault</div>
-      <div class="brand-tag">Your Movie Universe</div>
+      <div class="brand-tag" data-i18n="brand_tag">Your Movie Universe</div>
     </div>
     <div class="actions">
       <button class="btn btn-icon" id="soundToggleBtn" title="Sound On/Off">🔊</button>
-      <button class="btn btn-icon" id="collectionsBtn" title="Collections">🗂️</button>
-      <button class="btn btn-icon" id="statsBtn" title="Statistics">📊</button>
-      <button class="btn btn-icon" id="goalsBtn" title="Watch Goals">🎯</button>
-      <button class="btn btn-icon" id="achievementsBtn" title="Achievements">🏆</button>
-      <button class="btn btn-icon" id="calendarBtn" title="Watch Calendar">📅</button>
-      <button class="btn btn-icon" id="releaseCalendarBtn" title="Upcoming Releases">🗓️</button>
-      <button class="btn btn-icon" id="shareBtn" title="Share Vault">🔗</button>
-      <button class="btn btn-icon" id="exportBtn" title="Export Backup">⬇️</button>
-      <button class="btn btn-icon" id="importBtn" title="Import Backup">⬆️</button>
-      <button class="btn btn-icon" id="wallViewBtn" title="Toggle Wall View">🌌</button>
+      <button class="btn btn-icon" id="langToggleBtn" title="हिंदी में बदलें">EN</button>
       <button class="btn btn-icon" id="themeToggle" title="Light/Dark">🌙</button>
-      
+
+      <div class="tools-menu-wrap" id="headerToolsWrap">
+        <button class="btn btn-icon" id="headerToolsBtn" title="More tools" aria-haspopup="menu" aria-expanded="false">⋯</button>
+        <div class="tools-menu" id="headerToolsMenu" role="menu">
+          <button class="tools-item" id="collectionsBtn" role="menuitem">🗂️ Collections</button>
+          <button class="tools-item" id="statsBtn" role="menuitem">📊 <span data-i18n="stats">Statistics</span></button>
+          <button class="tools-item" id="goalsBtn" role="menuitem">🎯 <span data-i18n="watch_goals">Watch Goals</span></button>
+          <button class="tools-item" id="achievementsBtn" role="menuitem">🏆 Achievements</button>
+          <button class="tools-item" id="calendarBtn" role="menuitem">📅 Watch Calendar</button>
+          <button class="tools-item" id="releaseCalendarBtn" role="menuitem">🗓️ Upcoming Releases</button>
+          <button class="tools-item" id="wallViewBtn" role="menuitem">🌌 Toggle Wall View</button>
+          <div class="tools-divider"></div>
+          <button class="tools-item" id="shareBtn" role="menuitem">🔗 Share Vault</button>
+          <button class="tools-item" id="exportBtn" role="menuitem">⬇️ Export Backup</button>
+          <button class="tools-item" id="importBtn" role="menuitem">⬆️ Import Backup</button>
+        </div>
+      </div>
+
       <!-- USER PROFILE (Login hone ke baad dikhega) -->
-      <div class="auth-user" id="authUserBox" style="display:none; align-items:center; gap:10px; margin-left:10px;">
+      <div class="auth-user" id="authUserBox" style="display:none; align-items:center; gap:10px; margin-left:6px;">
         <span class="auth-avatar" id="authAvatar" style="width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#ffb800,#a855f7);color:#0a0614;font-weight:800;">U</span>
         <div style="display:flex;flex-direction:column;line-height:1.2;">
           <strong id="authUserName" style="font-size:.8rem;">User</strong>
@@ -154,8 +179,8 @@
         </div>
         <button class="btn btn-sm" id="authLogoutBtn" style="padding:6px 10px;font-size:.65rem;border-color:#ef4444;color:#ef4444;">Logout</button>
       </div>
-      
-      <button class="btn" id="manualBtn">➕ Add Manually</button>
+
+      <button class="btn" id="manualBtn" data-i18n="manual_add">➕ Add Manually</button>
     </div>
   </header>
 
@@ -199,18 +224,18 @@
 
   <!-- HERO -->
   <section class="hero" id="mainHeroSection">
-    <div class="hero-eyebrow">✨ Smart Movie Tracker</div>
+    <div class="hero-eyebrow" data-i18n="hero_eyebrow">✨ Smart Movie Tracker</div>
     <h1 class="hero-title">
-      Track Every<br>
-      Movie You <span class="accent">Love.</span>
+      <span data-i18n="hero_title_1">Track Every</span><br>
+      <span data-i18n="hero_title_2">Movie You</span> <span class="accent" data-i18n="hero_title_3">Love.</span>
     </h1>
-    <p class="hero-copy">
+    <p class="hero-copy" data-i18n="hero_copy">
       Search any movie or web series, build your personal watchlist, write reviews, and track episodes. Your movie universe, your rules.
     </p>
     <div class="hero-actions">
-      <button class="btn btn-primary" id="heroSearchBtn">🔍 Start Searching</button>
-      <button class="btn" id="heroVaultBtn">📋 My Vault</button>
-      <button class="btn" id="heroRandomBtn">🎲 Random Pick</button>
+      <button class="btn btn-primary" id="heroSearchBtn" data-i18n="hero_search">🔍 Start Searching</button>
+      <button class="btn" id="heroVaultBtn" data-i18n="hero_vault">📋 My Vault</button>
+      <button class="btn" id="heroRandomBtn" data-i18n="hero_random">🎲 Random Pick</button>
     </div>
   </section>
 
@@ -231,8 +256,8 @@
   <!-- SEARCH -->
   <section class="search-area" id="searchArea">
     <div class="search-label">
-      🔍 Search Movies & Series
-      <small id="searchSource">Loading...</small>
+      <span data-i18n="search_movies">🔍 Search Movies & Series</span>
+      <small id="searchSource">Checking server...</small>
     </div>
     <div class="search-input-wrap">
       <span class="search-icon">🔍</span>
@@ -248,7 +273,7 @@
   <!-- TOP RATED (Phase 3) -->
   <section class="top-rated-section" id="topRatedSection" style="display:none">
     <div class="top-rated-header">
-      <h2>🌟 Top Rated</h2>
+      <h2 data-i18n="top_rated">🌟 Top Rated</h2>
       <span>Your highest-rated favorites</span>
     </div>
     <div class="top-rated-scroll" id="topRatedScroll"></div>
@@ -257,7 +282,7 @@
   <!-- TRENDING NOW (Phase 4) -->
   <section class="trending-section" id="trendingSection" style="display:none">
     <div class="trending-header">
-      <h2>🔥 Trending Now</h2>
+      <h2 data-i18n="trending">🔥 Trending Now</h2>
       <span>Popular in your vault</span>
     </div>
     <div class="trending-scroll" id="trendingScroll"></div>
@@ -266,7 +291,7 @@
   <!-- RECOMMENDATIONS (Phase 4) -->
   <section class="recommendations-section" id="recommendationsSection" style="display:none">
     <div class="recommendations-header">
-      <h2>💡 For You</h2>
+      <h2 data-i18n="for_you">💡 For You</h2>
       <span>Based on your taste</span>
     </div>
     <div class="recommendations-scroll" id="recommendationsScroll"></div>
@@ -275,7 +300,7 @@
   <!-- GENRE EXPLORER (Phase 4) -->
   <section class="genre-explorer-section" id="genreExplorerSection" style="display:none">
     <div class="genre-explorer-header">
-      <h2>🎭 Explore Genres</h2>
+      <h2 data-i18n="explore_genres">🎭 Explore Genres</h2>
       <span id="genreExplorerCount">0 genres</span>
     </div>
     <div class="genre-chips-scroll" id="genreChipsScroll"></div>
@@ -350,6 +375,12 @@
         <option value="progress">Sort: Watch Progress</option>
       </select>
     </div>
+  </div>
+
+  <!-- ACTIVE COLLECTION FILTER -->
+  <div class="active-collection-filter" id="activeCollectionFilter">
+    <span>📚 Showing Collection: <strong id="activeCollectionName"></strong></span>
+    <button class="btn btn-sm" id="clearCollectionFilter">✕ Clear</button>
   </div>
 
   <!-- MOVIE GRID -->
@@ -799,6 +830,21 @@
       <input id="newGoalName" placeholder="e.g. Watch 20 movies or 50 hours" maxlength="60">
       <input id="newGoalTarget" type="number" min="1" placeholder="Target" style="max-width:110px">
       <button class="btn btn-primary" id="newGoalBtn">+ Add</button>
+    </div>
+  </div>
+</div>
+
+<!-- IMPORT BACKUP MODAL -->
+<div class="modal" id="importModal" role="dialog" aria-hidden="true">
+  <div class="modal-box" style="max-width:460px">
+    <button class="modal-close" id="importClose">✕</button>
+    <div class="auth-brand" style="margin-bottom:8px">⬆️ IMPORT BACKUP</div>
+    <h2 class="modal-title" style="font-size:1.5rem;margin-bottom:10px">Import Options</h2>
+    <p id="importSummary" style="color:var(--text-dim);font-size:.85rem;line-height:1.6"></p>
+    <div class="import-modal-actions">
+      <button type="button" class="btn btn-primary" id="importMergeBtn">➕ Merge with current vault (skip duplicates)</button>
+      <button type="button" class="btn" id="importReplaceBtn" style="border-color:var(--danger);color:var(--danger)">🔄 Replace current vault completely</button>
+      <button type="button" class="btn" id="importCancelBtn">Cancel</button>
     </div>
   </div>
 </div>

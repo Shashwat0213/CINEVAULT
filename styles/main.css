@@ -522,3 +522,71 @@ body.light .hero::after{background:linear-gradient(90deg, rgba(255,255,255,.4), 
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important;}
 }
+
+/* TOOLS DROPDOWN MENU (Mobile-friendly header) */
+.tools-menu-wrap{position:relative;display:inline-flex;}
+.tools-menu{
+  position:absolute;top:calc(100% + 8px);right:0;min-width:210px;z-index:200;
+  background:var(--surface);border:1px solid var(--border-hover);border-radius:var(--radius-md);
+  padding:8px;box-shadow:0 20px 50px rgba(0,0,0,.55);
+  display:none;flex-direction:column;gap:4px;backdrop-filter:blur(16px);
+}
+.tools-menu.open{display:flex;animation:modalSlide .18s ease;}
+.tools-menu .tools-item{
+  width:100%;justify-content:flex-start;padding:10px 12px;font-size:.8rem;
+  font-weight:600;border:1px solid transparent;border-radius:var(--radius-sm);
+  background:transparent;color:var(--text);display:flex;align-items:center;gap:10px;
+  text-align:left;cursor:pointer;transition:var(--transition);
+}
+.tools-menu .tools-item:hover{
+  background:var(--surface-2);border-color:var(--border-hover);color:var(--primary);transform:none;
+}
+.tools-menu .tools-divider{height:1px;background:var(--border);margin:4px 0;}
+
+/* LANG TOGGLE */
+#langToggleBtn{min-width:46px;font-size:.7rem;font-weight:800;letter-spacing:.5px;padding:0 10px;}
+
+/* ACTIVE COLLECTION FILTER CHIP */
+.active-collection-filter{
+  display:none;align-items:center;justify-content:space-between;gap:12px;
+  padding:10px 16px;margin-bottom:16px;border-radius:var(--radius-md);
+  background:color-mix(in srgb, var(--primary) 12%, var(--surface));
+  border:1px solid color-mix(in srgb, var(--primary) 35%, transparent);
+  font-size:.82rem;font-weight:600;color:var(--text);flex-wrap:wrap;
+}
+.active-collection-filter strong{color:var(--primary);}
+
+/* TOAST WITH UNDO ACTION */
+.toast.has-action{display:inline-flex;align-items:center;gap:12px;pointer-events:auto;}
+.toast-undo-btn{
+  background:rgba(10,6,20,.9);color:var(--primary);border:1px solid rgba(10,6,20,.3);
+  border-radius:8px;padding:4px 10px;font-size:.75rem;font-weight:800;cursor:pointer;
+  transition:var(--transition);text-transform:uppercase;letter-spacing:.5px;
+}
+.toast-undo-btn:hover{background:#0a0614;color:#fff;}
+
+/* IMPORT MODAL OPTIONS */
+.import-modal-actions{display:flex;flex-direction:column;gap:10px;margin-top:18px;}
+.import-modal-actions .btn{width:100%;justify-content:center;padding:12px 16px;}
+
+/* MULTI-SEASON EPISODE GROUPS */
+.season-group{margin-bottom:14px;border:1px solid var(--border);border-radius:var(--radius-md);overflow:hidden;background:rgba(255,255,255,.02);}
+.season-header{
+  width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:12px 16px;background:var(--surface-2);border:none;color:var(--text);
+  font-weight:700;font-size:.86rem;cursor:pointer;text-align:left;transition:var(--transition);
+}
+.season-header:hover{color:var(--primary);}
+.season-header-meta{display:flex;align-items:center;gap:10px;font-size:.72rem;color:var(--text-dim);font-weight:600;}
+.season-header-meta .season-badge{padding:2px 8px;border-radius:99px;background:rgba(255,255,255,.06);color:var(--primary);}
+.season-header-meta .season-badge.done{background:color-mix(in srgb, var(--success) 18%, transparent);color:var(--success);}
+.season-episodes{display:flex;flex-direction:column;gap:8px;padding:10px;}
+.season-group.collapsed .season-episodes{display:none;}
+.season-chevron{transition:transform .2s ease;display:inline-block;}
+.season-group.collapsed .season-chevron{transform:rotate(-90deg);}
+
+@media (max-width:520px){
+  .top-bar{flex-wrap:wrap;}
+  .actions{justify-content:flex-end;}
+  .tools-menu{right:-6px;min-width:200px;}
+}

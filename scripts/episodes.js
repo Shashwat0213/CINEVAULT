@@ -197,15 +197,18 @@
       return;
     }
 
-    list.innerHTML = movie.episodes.map(function (ep, idx) {
+    function renderEpRow(ep, idx) {
       const dateStr = ep.watchedAt
         ? new Date(ep.watchedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })
         : "";
       const ratingStars = ep.rating > 0 ? "⭐".repeat(ep.rating) : "☆";
+      const epCode = ep.season
+        ? "S" + String(ep.season).padStart(2, "0") + "E" + String(ep.number).padStart(2, "0")
+        : "EP " + String(ep.number).padStart(2, "0");
 
       return '<div class="ep-item ' + (ep.watched ? 'watched' : '') + '" data-ep-idx="' + idx + '">' +
         '<div class="ep-checkbox" data-ep-toggle="' + idx + '"></div>' +
-        '<div class="ep-number">EP ' + String(ep.number).padStart(2, "0") + '</div>' +
+        '<div class="ep-number">' + epCode + '</div>' +
         '<div class="ep-info">' +
           '<strong>' + (ep.title ? esc(ep.title) : "Episode " + ep.number) + '</strong>' +
           '<small>' + (ep.watched ? "Watched" : "Not watched yet") + '</small>' +
@@ -215,7 +218,53 @@
           ratingStars +
         '</button>' +
       '</div>';
-    }).join("");
+    }
+
+    const hasSeasons = movie.episodes.some(function (ep) { return ep.season > 0; });
+
+    if (hasSeasons) {
+      const groups = {};
+      const order = [];
+      movie.episodes.forEach(function (ep, idx) {
+        const sNum = ep.season || 1;
+        if (!groups[sNum]) {
+          groups[sNum] = [];
+          order.push(sNum);
+        }
+        groups[sNum].push({ ep: ep, idx: idx });
+      });
+      order.sort(function (a, b) { return a - b; });
+
+      list.innerHTML = order.map(function (sNum) {
+        const items = groups[sNum];
+        const sWatched = items.filter(function (x) { return x.ep.watched; }).length;
+        const sTotal = items.length;
+        const isDone = sTotal > 0 && sWatched === sTotal;
+        const rows = items.map(function (x) { return renderEpRow(x.ep, x.idx); }).join("");
+        const collapsed = isDone ? " collapsed" : "";
+
+        return '<div class="season-group' + collapsed + '" data-season="' + sNum + '">' +
+          '<button type="button" class="season-header">' +
+            '<span><span class="season-chevron">▾</span> Season ' + sNum + '</span>' +
+            '<span class="season-header-meta">' +
+              '<span class="season-badge' + (isDone ? ' done' : '') + '">' + sWatched + ' / ' + sTotal + (isDone ? ' ✓' : '') + '</span>' +
+            '</span>' +
+          '</button>' +
+          '<div class="season-episodes">' + rows + '</div>' +
+        '</div>';
+      }).join("");
+
+      list.querySelectorAll(".season-header").forEach(function (hdr) {
+        hdr.addEventListener("click", function () {
+          const grp = hdr.closest(".season-group");
+          if (grp) grp.classList.toggle("collapsed");
+        });
+      });
+    } else {
+      list.innerHTML = movie.episodes.map(function (ep, idx) {
+        return renderEpRow(ep, idx);
+      }).join("");
+    }
 
     // Bind episode click (entire row toggles watched)
     list.querySelectorAll(".ep-item").forEach(function (item) {

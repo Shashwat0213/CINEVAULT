@@ -3,7 +3,7 @@
    Phase 6: Offline support + Caching strategy
 ========================================================= */
 
-const CACHE_VERSION = "cinevault-v4";
+const CACHE_VERSION = "cinevault-v5";
 const CACHE_NAME = CACHE_VERSION;
 
 // Files to cache for offline access
@@ -11,6 +11,9 @@ const STATIC_ASSETS = [
   "./",
   "./index.html",
   "./manifest.json",
+  "./icons/icon-96.png",
+  "./icons/icon-192.png",
+  "./icons/icon-512.png",
 
   // Styles
   "./styles/main.css",

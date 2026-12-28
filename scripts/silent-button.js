@@ -22,17 +22,22 @@ document.addEventListener("DOMContentLoaded", function() {
   
   let isLoginMode = false;
 
+  const gatewayForgot = document.getElementById('gatewayForgotBtn');
+  const gatewayWrapper = document.getElementById('gatewayButtonWrapper');
+
   // Toggle UI between Login and Signup
   if (gatewaySwitch) {
     gatewaySwitch.addEventListener('click', () => {
       if (window.CV_SOUNDS) window.CV_SOUNDS.play('click', 0.2);
       isLoginMode = !isLoginMode;
+      if (window.CV_AUTH && window.CV_AUTH.setGatewayMessage) window.CV_AUTH.setGatewayMessage('');
       if (isLoginMode) {
         gatewayTitle.textContent = "Welcome Back";
         gatewaySub.textContent = "Login to continue your movie journey.";
         gatewaySubmit.textContent = "Login";
         gatewaySubmit.dataset.mode = "login";
         gatewayNameField.style.display = "none";
+        if (gatewayForgot) gatewayForgot.style.display = "inline-block";
         gatewaySwitch.textContent = "Sign Up";
         gatewayToggleText.textContent = "Don't have an account? ";
       } else {
@@ -41,6 +46,7 @@ document.addEventListener("DOMContentLoaded", function() {
         gatewaySubmit.textContent = "Sign Up";
         gatewaySubmit.dataset.mode = "signup";
         gatewayNameField.style.display = "block";
+        if (gatewayForgot) gatewayForgot.style.display = "none";
         gatewaySwitch.textContent = "Login";
         gatewayToggleText.textContent = "Already have an account? ";
       }
@@ -50,6 +56,7 @@ document.addEventListener("DOMContentLoaded", function() {
   // Close Gateway (button, backdrop, Escape)
   function closeGateway() {
     if (gatewayModal) gatewayModal.classList.remove('open');
+    if (window.CV_AUTH && window.CV_AUTH.setGatewayMessage) window.CV_AUTH.setGatewayMessage('');
   }
   if (gatewayClose) {
     gatewayClose.addEventListener('click', () => {
@@ -71,14 +78,16 @@ document.addEventListener("DOMContentLoaded", function() {
   // Auth State Update (Reads from auth.js global variable)
   window.addEventListener('authStateChanged', () => {
     const authBox = document.getElementById('authUserBox');
-    if (window.CV_USER) { 
+    if (window.CV_USER) {
       label.textContent = "ENTER";
       btn.setAttribute('aria-label', 'Enter CineVault');
       if (authBox) authBox.style.display = "flex";
+      if (gatewayWrapper) gatewayWrapper.style.display = "none";
     } else {
       label.textContent = "SIGN UP";
       btn.setAttribute('aria-label', 'Sign up');
       if (authBox) authBox.style.display = "none";
+      if (gatewayWrapper) gatewayWrapper.style.display = "flex";
     }
   });
 

@@ -47,6 +47,7 @@
   function toast(msg, isError) {
     const el = $("toast");
     if (!el) return;
+    el.classList.remove("has-action");
     el.textContent = msg;
     el.classList.toggle("err", !!isError);
     el.classList.add("on");
@@ -54,6 +55,52 @@
     state.toastTimer = setTimeout(function () {
       el.classList.remove("on");
     }, CFG.APP_CONFIG.toastDuration);
+  }
+
+  function toastWithUndo(msg, onUndo, durationMs) {
+    const el = $("toast");
+    if (!el) return;
+    el.classList.remove("err");
+    el.classList.add("has-action");
+    el.textContent = "";
+
+    const span = document.createElement("span");
+    span.textContent = msg;
+    const undoBtn = document.createElement("button");
+    undoBtn.type = "button";
+    undoBtn.className = "toast-undo-btn";
+    undoBtn.textContent = "Undo";
+    undoBtn.addEventListener("click", function () {
+      clearTimeout(state.toastTimer);
+      el.classList.remove("on", "has-action");
+      if (typeof onUndo === "function") onUndo();
+    });
+
+    el.appendChild(span);
+    el.appendChild(undoBtn);
+    el.classList.add("on");
+    clearTimeout(state.toastTimer);
+    state.toastTimer = setTimeout(function () {
+      el.classList.remove("on", "has-action");
+    }, durationMs || 5000);
+  }
+
+  function updateSearchSourceLabel(status) {
+    const srcEl = $("searchSource");
+    if (!srcEl) return;
+    if (status === "waking") {
+      srcEl.textContent = "⏳ Waking TMDB server…";
+      srcEl.style.color = "var(--primary)";
+    } else if (status === "online") {
+      srcEl.textContent = "✓ TMDB Live (Movies + TV)";
+      srcEl.style.color = "var(--success)";
+    } else if (status === "offline") {
+      srcEl.textContent = "⚠️ iTunes Fallback (TMDB offline)";
+      srcEl.style.color = "#f59e0b";
+    } else {
+      srcEl.textContent = CFG.TMDB_READY ? "TMDB Proxy Ready" : "iTunes Free Search";
+      srcEl.style.color = "";
+    }
   }
 
   function imgFallback(img, title) {
@@ -143,9 +190,61 @@
     } catch (e) { state.watchHistory = {}; }
   }
 
+  function setCollectionFilter(name, ids) {
+    state.activeCollectionFilter = {
+      name: String(name || "Collection"),
+      ids: Array.isArray(ids) ? ids : []
+    };
+    const bar = $("activeCollectionFilter");
+    const label = $("activeCollectionName");
+    if (bar) bar.style.display = "flex";
+    if (label) label.textContent = state.activeCollectionFilter.name;
+    renderMovies();
+    const ml = $("moviesList");
+    if (ml) ml.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function clearCollectionFilter() {
+    state.activeCollectionFilter = null;
+    const bar = $("activeCollectionFilter");
+    if (bar) bar.style.display = "none";
+    renderMovies();
+  }
+
+  function clearAllFilters() {
+    state.currentFilter = "all";
+    state.currentQuery = "";
+    state.activeCollectionFilter = null;
+    state.advancedFilters = { genre: "", minYear: null, maxYear: null, minRating: null, runtime: "" };
+
+    const si = $("searchInput");
+    if (si) si.value = "";
+    const bar = $("activeCollectionFilter");
+    if (bar) bar.style.display = "none";
+
+    document.querySelectorAll(".chip[data-chip]").forEach(function (c) {
+      c.classList.toggle("active", c.dataset.chip === "all");
+    });
+    document.querySelectorAll(".stat").forEach(function (s) {
+      s.classList.toggle("active", s.dataset.filter === "all");
+    });
+
+    const discovery = getDiscovery();
+    if (discovery && discovery.clearGenreFilter) {
+      discovery.clearGenreFilter();
+    } else {
+      renderMovies();
+    }
+  }
+
   /* ============ FILTERS ============ */
   function getFiltered() {
     let list = state.vault.slice();
+
+    if (state.activeCollectionFilter && Array.isArray(state.activeCollectionFilter.ids)) {
+      const idSet = new Set(state.activeCollectionFilter.ids);
+      list = list.filter(function (m) { return idSet.has(m.id); });
+    }
 
     if (state.currentFilter === "favorites") {
       list = list.filter(function (m) { return m.favorite; });
@@ -219,16 +318,20 @@ function renderMovies() {
   const filtered = getFiltered();
 
   if (filtered.length === 0) {
+    const isEmpty = state.vault.length === 0;
     list.innerHTML =
       '<li class="empty">' +
         '<div class="empty-icon">🎬</div>' +
-        '<h3>' + (state.vault.length === 0 ? "Your vault is empty" : "No matches found") + '</h3>' +
+        '<h3>' + (isEmpty ? "Your vault is empty" : "No matches found") + '</h3>' +
         '<p>' +
-          (state.vault.length === 0
+          (isEmpty
             ? "Search any movie or series above and click '+ Add' to start building your collection."
             : "Try changing filters or search term.") +
         '</p>' +
+        (isEmpty ? '' : '<button type="button" class="btn btn-sm" id="clearAllFiltersBtn" style="margin-top:14px">↺ Clear all filters</button>') +
       '</li>';
+    const resetBtn = $("clearAllFiltersBtn");
+    if (resetBtn) resetBtn.addEventListener("click", clearAllFilters);
     return;
   }
 
@@ -487,30 +590,41 @@ async function addMovieFromResult(result) {
 }
 
 // ⬇️ Part 3 यहीं से शुरू
+let searchSeq = 0;
+
 /* ============ SEARCH DROPDOWN ============ */
 async function renderDropdown(query) {
   const dd = $("resultsDrop");
   const sp = $("searchSpinner");
   if (!dd || !sp) return;
 
-  if (!query || query.trim().length < 2) {
+  const trimmed = (query || "").trim();
+  if (trimmed.length < 2) {
+    searchSeq += 1;
     dd.classList.remove("open");
     dd.innerHTML = "";
     sp.classList.remove("on");
     return;
   }
 
+  const mySeq = ++searchSeq;
+
   dd.classList.add("open");
-  dd.innerHTML = '<div class="drop-loading">🔍 Searching "' + esc(query) + '"...</div>';
+  dd.innerHTML = '<div class="drop-loading">🔍 Searching "' + esc(trimmed) + '"...</div>';
   sp.classList.add("on");
 
   try {
-    const results = await API.searchMovies(query);
+    const results = await API.searchMovies(trimmed);
+    // Ignore stale/aborted responses from earlier keystrokes
+    if (mySeq !== searchSeq || (results && results.aborted)) return;
+
     sp.classList.remove("on");
-    state.searchResults = results;
+    if (API.getTMDBStatus) updateSearchSourceLabel(API.getTMDBStatus());
+
+    state.searchResults = Array.isArray(results) ? results : [];
     state.highlightIdx = -1;
 
-    if (!results || results.length === 0) {
+    if (!state.searchResults.length) {
       dd.innerHTML =
         '<div class="drop-empty">' +
           '<div style="font-size:38px;margin-bottom:10px;opacity:.4">🎬</div>' +
@@ -859,6 +973,32 @@ function bindEvents() {
     searchInput.addEventListener("keydown", handleSearchKeydown);
   }
 
+  bindClick("clearCollectionFilter", clearCollectionFilter);
+
+  const toolsBtn = $("headerToolsBtn");
+  const toolsMenu = $("headerToolsMenu");
+  if (toolsBtn && toolsMenu) {
+    function closeToolsMenu() {
+      toolsMenu.classList.remove("open");
+      toolsBtn.setAttribute("aria-expanded", "false");
+    }
+    toolsBtn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      const willOpen = !toolsMenu.classList.contains("open");
+      toolsMenu.classList.toggle("open", willOpen);
+      toolsBtn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+    });
+    toolsMenu.addEventListener("click", function (e) {
+      if (e.target.closest("button")) closeToolsMenu();
+    });
+    document.addEventListener("click", function (e) {
+      if (!e.target.closest("#headerToolsWrap")) closeToolsMenu();
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") closeToolsMenu();
+    });
+  }
+
   document.addEventListener("click", function (e) {
     if (!e.target.closest("#searchArea")) closeDropdown();
   });
@@ -1102,18 +1242,35 @@ function openMovieLink(field) {
 
 function handleDelete() {
   if (!state.modalId) return;
-  if (!confirm("Delete this from your vault?")) return;
-  const target = state.vault.find(function (v) { return v.id === state.modalId; });
-  if (target && target.status === "watched" && target.watchedAt) {
+  const idx = state.vault.findIndex(function (v) { return v.id === state.modalId; });
+  if (idx === -1) return;
+
+  const target = state.vault[idx];
+  const hadWatchHistory = target.status === "watched" && target.watchedAt;
+  if (hadWatchHistory) {
     removeWatchHistoryEntry(target.watchedAt);
   }
-  state.vault = state.vault.filter(function (v) { return v.id !== state.modalId; });
+
+  state.vault.splice(idx, 1);
   saveVault();
   renderAll();
   closeModal();
-  toast("Deleted");
+
   const auth = getAuth();
   if (auth && auth.scheduleCloudSave) auth.scheduleCloudSave();
+
+  toastWithUndo("Deleted \"" + target.title + "\"", function () {
+    const insertAt = Math.min(idx, state.vault.length);
+    state.vault.splice(insertAt, 0, target);
+    if (hadWatchHistory) {
+      addWatchHistoryEntry(target.watchedAt);
+    }
+    saveVault();
+    renderAll();
+    const authNow = getAuth();
+    if (authNow && authNow.scheduleCloudSave) authNow.scheduleCloudSave();
+    toast("✓ Restored \"" + target.title + "\"");
+  }, 5000);
 }
 
 function handleSearchKeydown(e) {
@@ -1211,9 +1368,13 @@ function setupHeroParallax() {
         }
       } catch (e) {}
 
-      const srcEl = $("searchSource");
-      if (srcEl) {
-        srcEl.textContent = CFG.TMDB_READY ? "✓ TMDB (Movies + TV)" : "iTunes Free Search";
+      if (CFG.TMDB_READY && API.prewarmTMDB) {
+        updateSearchSourceLabel("waking");
+        API.prewarmTMDB().then(function (info) {
+          updateSearchSourceLabel(info.ok ? "online" : "offline");
+        });
+      } else {
+        updateSearchSourceLabel("disabled");
       }
 
       renderAll();
@@ -1255,6 +1416,7 @@ function setupHeroParallax() {
     esc: esc,
     safeUrl: safeUrl,
     toast: toast,
+    toastWithUndo: toastWithUndo,
     isSeries: isSeries,
     renderAll: renderAll,
     renderMovies: renderMovies,
@@ -1267,6 +1429,9 @@ function setupHeroParallax() {
     saveWatchHistory: saveWatchHistory,
     addWatchHistoryEntry: addWatchHistoryEntry,
     removeWatchHistoryEntry: removeWatchHistoryEntry,
+    setCollectionFilter: setCollectionFilter,
+    clearCollectionFilter: clearCollectionFilter,
+    clearAllFilters: clearAllFilters,
     addMovieFromResult: addMovieFromResult,
     openModal: openModal,
     closeModal: closeModal,

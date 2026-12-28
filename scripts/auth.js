@@ -73,9 +73,24 @@
     }
   }
 
+  function setGatewayMessage(msg, isError) {
+    const el = $("gatewayMsg");
+    if (!el) return;
+    if (!msg) {
+      el.textContent = "";
+      el.style.display = "none";
+      return;
+    }
+    el.textContent = msg;
+    el.style.display = "block";
+    el.classList.toggle("err", !!isError);
+    el.classList.toggle("ok", !isError);
+  }
+
   function closeGatewayModal() {
     const modal = $("authGatewayModal");
     if (modal) modal.classList.remove("open");
+    setGatewayMessage("");
   }
 
   /* =========================================================
@@ -296,7 +311,9 @@
   ========================================================= */
   async function handleGatewayAuth(isLoginMode) {
     if (!state.firebaseAuth) {
-      if (window.CV_APP) window.CV_APP.toast("Auth system loading. Please wait...", true);
+      const msg = "Auth system loading. Please wait...";
+      setGatewayMessage(msg, true);
+      if (window.CV_APP) window.CV_APP.toast(msg, true);
       return;
     }
 
@@ -305,10 +322,13 @@
     const name = $("gatewayName") ? $("gatewayName").value.trim() : "";
 
     if (!email || !password) {
-      if (window.CV_APP) window.CV_APP.toast("Please enter email and password.", true);
+      const msg = "Please enter email and password.";
+      setGatewayMessage(msg, true);
+      if (window.CV_APP) window.CV_APP.toast(msg, true);
       return;
     }
 
+    setGatewayMessage("");
     const submitBtn = $("gatewaySubmitBtn");
     if (submitBtn) {
       submitBtn.disabled = true;
@@ -345,9 +365,12 @@
         "auth/invalid-credential": "Email or password is incorrect.",
         "auth/email-already-in-use": "Email already registered. Try login.",
         "auth/weak-password": "Password must be at least 6 characters.",
-        "auth/invalid-email": "Please enter a valid email."
+        "auth/invalid-email": "Please enter a valid email.",
+        "auth/too-many-requests": "Too many attempts. Please try again later."
       };
-      if (window.CV_APP) window.CV_APP.toast(msgs[err.code] || err.message, true);
+      const text = msgs[err.code] || err.message.replace("Firebase: ", "");
+      setGatewayMessage(text, true);
+      if (window.CV_APP) window.CV_APP.toast(text, true);
     } finally {
       if (submitBtn) {
         submitBtn.disabled = false;
@@ -357,14 +380,50 @@
   }
 
   /* =========================================================
+     FORGOT PASSWORD
+  ========================================================= */
+  async function handleForgotPassword() {
+    if (!state.firebaseAuth || !state.firebaseModules) {
+      setGatewayMessage("Auth system loading. Please wait...", true);
+      return;
+    }
+
+    const email = $("gatewayEmail") ? $("gatewayEmail").value.trim() : "";
+    if (!email) {
+      setGatewayMessage("Enter your email address above first.", true);
+      if ($("gatewayEmail")) $("gatewayEmail").focus();
+      return;
+    }
+
+    try {
+      const { authMod } = state.firebaseModules;
+      await authMod.sendPasswordResetEmail(state.firebaseAuth, email);
+      const okMsg = "✓ Password reset email sent. Check your inbox (and spam folder).";
+      setGatewayMessage(okMsg, false);
+      if (window.CV_APP) window.CV_APP.toast("✓ Reset email sent");
+    } catch (err) {
+      const msgs = {
+        "auth/invalid-email": "Please enter a valid email address.",
+        "auth/user-not-found": "No account found with this email.",
+        "auth/too-many-requests": "Too many requests. Please wait a moment."
+      };
+      const text = msgs[err.code] || err.message.replace("Firebase: ", "");
+      setGatewayMessage(text, true);
+    }
+  }
+
+  /* =========================================================
      GOOGLE SIGN-IN (GATEWAY FORM)
   ========================================================= */
   async function handleGatewayGoogleAuth() {
     if (!state.firebaseAuth) {
-      if (window.CV_APP) window.CV_APP.toast("Auth system loading. Please wait...", true);
+      const msg = "Auth system loading. Please wait...";
+      setGatewayMessage(msg, true);
+      if (window.CV_APP) window.CV_APP.toast(msg, true);
       return;
     }
 
+    setGatewayMessage("");
     const btn = $("gatewayGoogleBtn");
     if (btn) {
       btn.disabled = true;
@@ -395,7 +454,9 @@
       if (window.CV_APP) window.CV_APP.toast("✓ Signed in with Google!");
       closeGatewayModal();
     } catch (err) {
-      if (window.CV_APP) window.CV_APP.toast("❌ " + err.message.replace("Firebase: ", ""), true);
+      const text = err.message.replace("Firebase: ", "");
+      setGatewayMessage(text, true);
+      if (window.CV_APP) window.CV_APP.toast("❌ " + text, true);
     } finally {
       if (btn) {
         btn.disabled = false;
@@ -444,6 +505,11 @@
       gatewaySubmit.addEventListener("click", submitGateway);
     }
 
+    const forgotBtn = $("gatewayForgotBtn");
+    if (forgotBtn) {
+      forgotBtn.addEventListener("click", handleForgotPassword);
+    }
+
     // Gateway Google Button
     const gatewayGoogle = $("gatewayGoogleBtn");
     if (gatewayGoogle) {
@@ -461,6 +527,7 @@
     init: initFirebase,
     bindUI: bindAuthUI,
     closeAuth: closeGatewayModal,
+    setGatewayMessage,
     saveCloudVault,
     loadCloudVault,
     scheduleCloudSave,

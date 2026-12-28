@@ -205,12 +205,16 @@
       return;
     }
 
-    const names = col.movies.map(function (mid) {
-      const m = state.vault.find(function (v) { return v.id === mid; });
-      return m ? "• " + m.title : "";
-    }).filter(Boolean).join("\n");
+    const modal = $("collectionsModal");
+    if (modal) {
+      modal.classList.remove("on");
+      modal.setAttribute("aria-hidden", "true");
+    }
+    document.body.style.overflow = "";
 
-    alert("📚 " + col.name + "\n\n" + names);
+    if (window.CV_APP && window.CV_APP.setCollectionFilter) {
+      window.CV_APP.setCollectionFilter(col.name, col.movies.slice());
+    }
   }
 
   function saveCollections() {

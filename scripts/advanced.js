@@ -472,6 +472,102 @@
     toast("✓ Data exported");
   }
 
+  let pendingImport = null;
+
+  function validateVaultItems(list) {
+    if (!Array.isArray(list)) return [];
+    return list.filter(function (m) {
+      return m && typeof m === "object" && typeof m.title === "string" && m.title.trim().length > 0;
+    }).map(function (m) {
+      return Object.assign({}, m, {
+        id: m.id || ("cv-imp-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6)),
+        sourceId: m.sourceId || ("import-" + m.title.toLowerCase().replace(/\s+/g, "-") + "-" + (m.year || "")),
+        title: m.title.trim(),
+        type: (m.type === "series" || m.type === "tv") ? "series" : "movie",
+        status: ["want", "watching", "watched", "dropped"].indexOf(m.status) !== -1 ? m.status : "want",
+        userRating: Math.max(0, Math.min(5, Number(m.userRating) || 0))
+      });
+    });
+  }
+
+  function closeImportModal() {
+    const modal = $("importModal");
+    if (modal) {
+      modal.classList.remove("on");
+      modal.setAttribute("aria-hidden", "true");
+    }
+    document.body.style.overflow = "";
+    pendingImport = null;
+  }
+
+  function applyPendingImport(mode) {
+    if (!pendingImport) return;
+    const data = pendingImport;
+    const incomingMovies = data.validVault;
+    let addedCount = 0;
+
+    if (mode === "replace") {
+      state.vault = incomingMovies;
+      if (Array.isArray(data.collections)) state.collections = data.collections;
+      if (Array.isArray(data.goals)) goals = data.goals;
+      if (data.achievements && typeof data.achievements === "object") state.achievements = data.achievements;
+      if (data.watchHistory && typeof data.watchHistory === "object") state.watchHistory = data.watchHistory;
+      addedCount = incomingMovies.length;
+    } else {
+      // Merge mode: skip duplicates by sourceId or (title, year)
+      const existingSource = new Set(state.vault.map(function (m) { return m.sourceId; }).filter(Boolean));
+      const existingKey = new Set(state.vault.map(function (m) {
+        return (m.title || "").toLowerCase() + "|" + (m.year || "");
+      }));
+
+      incomingMovies.forEach(function (m) {
+        const key = (m.title || "").toLowerCase() + "|" + (m.year || "");
+        if ((m.sourceId && existingSource.has(m.sourceId)) || existingKey.has(key)) return;
+        state.vault.push(m);
+        if (m.sourceId) existingSource.add(m.sourceId);
+        existingKey.add(key);
+        addedCount += 1;
+      });
+
+      if (Array.isArray(data.collections)) {
+        const colIds = new Set(state.collections.map(function (c) { return c.id; }));
+        data.collections.forEach(function (c) {
+          if (c && c.id && !colIds.has(c.id)) state.collections.push(c);
+        });
+      }
+      if (Array.isArray(data.goals)) {
+        const goalIds = new Set(goals.map(function (g) { return g.id; }));
+        data.goals.forEach(function (g) {
+          if (g && g.id && !goalIds.has(g.id)) goals.push(g);
+        });
+      }
+      if (data.achievements && typeof data.achievements === "object") {
+        state.achievements = Object.assign({}, data.achievements, state.achievements);
+      }
+      if (data.watchHistory && typeof data.watchHistory === "object") {
+        Object.keys(data.watchHistory).forEach(function (k) {
+          state.watchHistory[k] = Math.max(state.watchHistory[k] || 0, Number(data.watchHistory[k]) || 0);
+        });
+      }
+    }
+
+    if (window.CV_APP && window.CV_APP.saveVault) window.CV_APP.saveVault();
+    if (window.CV_APP && window.CV_APP.saveCollections) window.CV_APP.saveCollections();
+    saveGoals(true);
+    if (window.CV_APP && window.CV_APP.saveAchievements) window.CV_APP.saveAchievements();
+    if (window.CV_APP && window.CV_APP.saveWatchHistory) window.CV_APP.saveWatchHistory();
+
+    if (window.CV_APP && window.CV_APP.renderAll) window.CV_APP.renderAll();
+    if (window.CV_AUTH && window.CV_AUTH.scheduleCloudSave) window.CV_AUTH.scheduleCloudSave();
+    renderAll();
+
+    closeImportModal();
+    playSound("success", 0.3);
+    toast(mode === "replace"
+      ? "✓ Backup restored (" + addedCount + " items)"
+      : "✓ Merged " + addedCount + " new item(s)");
+  }
+
   function importData() {
     const input = document.createElement("input");
     input.type = "file";
@@ -485,39 +581,28 @@
       reader.onload = function (e) {
         try {
           const data = JSON.parse(e.target.result);
+          if (!data || typeof data !== "object") throw new Error("Invalid JSON");
 
-          if (data.vault && Array.isArray(data.vault)) {
-            state.vault = data.vault;
-            if (window.CV_APP && window.CV_APP.saveVault) window.CV_APP.saveVault();
+          const validVault = validateVaultItems(data.vault);
+          const skipped = Array.isArray(data.vault) ? (data.vault.length - validVault.length) : 0;
+
+          pendingImport = Object.assign({}, data, { validVault: validVault });
+
+          const modal = $("importModal");
+          const summary = $("importSummary");
+          if (modal && summary) {
+            summary.textContent =
+              "Found " + validVault.length + " valid movie/series item(s)" +
+              (Array.isArray(data.collections) ? ", " + data.collections.length + " collection(s)" : "") +
+              (Array.isArray(data.goals) ? ", " + data.goals.length + " goal(s)" : "") +
+              (skipped > 0 ? " (" + skipped + " invalid entry skipped)" : "") +
+              ". Choose how to import:";
+            modal.classList.add("on");
+            modal.setAttribute("aria-hidden", "false");
+            document.body.style.overflow = "hidden";
+          } else {
+            applyPendingImport("merge");
           }
-
-          if (data.collections && Array.isArray(data.collections)) {
-            state.collections = data.collections;
-            if (window.CV_APP && window.CV_APP.saveCollections) window.CV_APP.saveCollections();
-          }
-
-          if (data.goals && Array.isArray(data.goals)) {
-            goals = data.goals;
-            saveGoals();
-          }
-
-          if (data.achievements) {
-            state.achievements = data.achievements;
-            if (window.CV_APP && window.CV_APP.saveAchievements) window.CV_APP.saveAchievements();
-          }
-
-          if (data.watchHistory) {
-            state.watchHistory = data.watchHistory;
-            if (window.CV_APP && window.CV_APP.saveWatchHistory) window.CV_APP.saveWatchHistory();
-          }
-
-          if (window.CV_APP && window.CV_APP.renderAll) window.CV_APP.renderAll();
-          if (window.CV_AUTH && window.CV_AUTH.scheduleCloudSave) window.CV_AUTH.scheduleCloudSave();
-
-          renderAll();
-
-          playSound("success", 0.3);
-          toast("✓ Data imported successfully");
         } catch (err) {
           console.error(err);
           toast("❌ Invalid backup file", true);
@@ -607,12 +692,29 @@
       });
     }
 
+    const importClose = $("importClose");
+    if (importClose) importClose.addEventListener("click", closeImportModal);
+    const importCancel = $("importCancelBtn");
+    if (importCancel) importCancel.addEventListener("click", closeImportModal);
+    const importMerge = $("importMergeBtn");
+    if (importMerge) importMerge.addEventListener("click", function () { applyPendingImport("merge"); });
+    const importReplace = $("importReplaceBtn");
+    if (importReplace) importReplace.addEventListener("click", function () { applyPendingImport("replace"); });
+    const importModal = $("importModal");
+    if (importModal) {
+      importModal.addEventListener("click", function (e) {
+        if (e.target === importModal) closeImportModal();
+      });
+    }
+
     // Escape
     document.addEventListener("keydown", function (e) {
       if (e.key === "Escape") {
+        const im = $("importModal");
         const gm = $("goalsModal");
         const rc = $("releaseCalendarModal");
-        if (rc && rc.classList.contains("on")) closeReleaseCalendar();
+        if (im && im.classList.contains("on")) closeImportModal();
+        else if (rc && rc.classList.contains("on")) closeReleaseCalendar();
         else if (gm && gm.classList.contains("on")) closeGoalsModal();
       }
     });

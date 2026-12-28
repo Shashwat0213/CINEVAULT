@@ -117,6 +117,13 @@
       if (translated) el.textContent = translated;
     });
 
+    // Update language toggle button label
+    const langBtn = $("langToggleBtn");
+    if (langBtn) {
+      langBtn.textContent = currentLang === "hi" ? "हिंदी" : "EN";
+      langBtn.title = currentLang === "hi" ? "Switch to English" : "हिंदी में बदलें";
+    }
+
     // Also update body attribute
     document.body.dataset.lang = currentLang;
 
@@ -491,24 +498,35 @@
       document.body.appendChild(pwaBtn);
     }
 
-    // Wrap-Up button (in header actions)
+    // Language toggle button
+    const langBtn = $("langToggleBtn");
+    if (langBtn) {
+      langBtn.addEventListener("click", function () {
+        setLanguage(currentLang === "en" ? "hi" : "en");
+      });
+    }
+
+    // Wrap-Up button (inside Tools dropdown menu if available)
+    const toolsMenu = $("headerToolsMenu");
     const actions = document.querySelector(".actions");
-    if (actions && !$("wrapUpBtn")) {
+    if (!$("wrapUpBtn")) {
       const wrapBtn = document.createElement("button");
-      wrapBtn.className = "btn btn-icon";
       wrapBtn.id = "wrapUpBtn";
       wrapBtn.title = "Yearly Wrap-Up";
-      wrapBtn.textContent = "🎊";
       wrapBtn.addEventListener("click", function () {
         playSound("click", 0.25);
         openWrapUp();
       });
-      // Insert before theme toggle
-      const themeToggle = $("themeToggle");
-      if (themeToggle) {
-        actions.insertBefore(wrapBtn, themeToggle);
-      } else {
-        actions.appendChild(wrapBtn);
+      if (toolsMenu) {
+        wrapBtn.className = "tools-item";
+        wrapBtn.textContent = "🎊 Yearly Wrap-Up";
+        toolsMenu.appendChild(wrapBtn);
+      } else if (actions) {
+        wrapBtn.className = "btn btn-icon";
+        wrapBtn.textContent = "🎊";
+        const themeToggle = $("themeToggle");
+        if (themeToggle) actions.insertBefore(wrapBtn, themeToggle);
+        else actions.appendChild(wrapBtn);
       }
     }
   }
