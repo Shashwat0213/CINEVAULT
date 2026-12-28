@@ -58,6 +58,15 @@ const ALLOWED_ENDPOINTS = [
     /^discover\/movie$/
 ];
 
+app.get('/', (req, res) => {
+    res.json({
+        status: 'ok',
+        service: 'CineVault TMDB Proxy',
+        health: '/health',
+        tmdbConfigured: Boolean(process.env.TMDB_API_KEY)
+    });
+});
+
 app.get('/health', (req, res) => {
     res.json({
         status: 'ok',

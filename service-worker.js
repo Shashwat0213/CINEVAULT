@@ -3,7 +3,7 @@
    Phase 6: Offline support + Caching strategy
 ========================================================= */
 
-const CACHE_VERSION = "cinevault-v3";
+const CACHE_VERSION = "cinevault-v4";
 const CACHE_NAME = CACHE_VERSION;
 
 // Files to cache for offline access
@@ -115,7 +115,7 @@ self.addEventListener("fetch", function (event) {
   // API calls: network only (TMDB, Render proxy, Firebase, iTunes, etc.)
   if (
     url.hostname.includes("api.themoviedb.org") ||
-    url.hostname.includes("cinevault-d4vl.onrender.com") ||
+    url.hostname.includes("cinevault-o4v1.onrender.com") ||
     url.pathname.startsWith("/api/tmdb") ||
     url.hostname.includes("itunes.apple.com") ||
     url.hostname.includes("firebase") ||

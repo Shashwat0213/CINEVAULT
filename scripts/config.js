@@ -11,7 +11,7 @@
 const TMDB_KEY = "SECURED_ON_RENDER";
 
 // ✅ RENDER BACKEND URL (Aapka asli link)
-const TMDB_API_URL = "https://cinevault-d4vl.onrender.com/api/tmdb";
+const TMDB_API_URL = "https://cinevault-o4v1.onrender.com/api/tmdb";
 
 // Firebase Configuration (Yeh public hota hai, isme koi dikkat nahi)
 const FIREBASE_CONFIG = {
