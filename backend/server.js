@@ -5,17 +5,30 @@ require('dotenv').config();
 
 const app = express();
 
-// Restrict CORS via ALLOWED_ORIGINS (comma-separated) when deployed
+// Restrict CORS via ALLOWED_ORIGINS (comma-separated) when deployed.
+// Normalize entries to scheme + host + optional port so pasted URLs with paths
+// (e.g. https://user.github.io/CINEVAULT/) still match browser Origin headers.
+function normalizeOrigin(value) {
+    const trimmed = String(value || '').trim();
+    if (!trimmed) return '';
+    try {
+        return new URL(trimmed).origin;
+    } catch (e) {
+        return trimmed.replace(/\/+$/, '');
+    }
+}
+
 const allowedOrigins = process.env.ALLOWED_ORIGINS
-    ? process.env.ALLOWED_ORIGINS.split(',').map(o => o.trim()).filter(Boolean)
+    ? process.env.ALLOWED_ORIGINS.split(',').map(normalizeOrigin).filter(Boolean)
     : null;
 
 app.use(cors({
     origin: function (origin, callback) {
-        if (!origin || !allowedOrigins || allowedOrigins.includes(origin)) {
+        if (!origin || !allowedOrigins) return callback(null, true);
+        if (allowedOrigins.includes(normalizeOrigin(origin))) {
             return callback(null, true);
         }
-        return callback(new Error('Origin not allowed by CORS'));
+        return callback(null, false);
     }
 }));
 
