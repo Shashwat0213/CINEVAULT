@@ -27,6 +27,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cinevault.app.R
+import com.cinevault.app.data.AccentTheme
 import com.cinevault.app.data.MovieItem
 import com.cinevault.app.data.UpcomingRelease
 import com.cinevault.app.ui.components.PosterArtwork
@@ -34,6 +35,7 @@ import com.cinevault.app.ui.components.SectionHeader
 import com.cinevault.app.ui.components.TmdbStatusPill
 import com.cinevault.app.ui.theme.CvStrings
 import com.cinevault.app.ui.theme.LocalCinePalette
+import com.cinevault.app.ui.theme.accentPair
 import com.cinevault.app.viewmodel.VaultUiState
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -49,7 +51,8 @@ fun DiscoverScreen(
     onRandomPick: () -> Unit,
     onRetryTmdb: () -> Unit,
     onSearchTitle: (String) -> Unit,
-    onOpenAuth: () -> Unit
+    onOpenAuth: () -> Unit,
+    onSelectTheme: (AccentTheme) -> Unit
 ) {
     val p = LocalCinePalette.current
     val watchingList = state.vault.filter {
@@ -208,6 +211,82 @@ fun DiscoverScreen(
                             Icon(Icons.Rounded.Casino, contentDescription = null, tint = p.primary, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(strings.randomPick, color = p.text, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Website-matched Theme Picker (6 Accent Themes + 4 Special Themes)
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(p.surface)
+                    .border(1.dp, p.border, RoundedCornerShape(16.dp))
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        "THEME",
+                        color = p.textMute,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 1.6.sp
+                    )
+                    AccentTheme.STANDARD.forEach { theme ->
+                        val (c1, c2, _) = accentPair(theme)
+                        val selected = state.settings.accent.equals(theme.key, ignoreCase = true)
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(Brush.linearGradient(listOf(c1, c2)))
+                                .border(
+                                    if (selected) 2.dp else 1.dp,
+                                    if (selected) p.text else Color.Transparent,
+                                    CircleShape
+                                )
+                                .clickable { onSelectTheme(theme) }
+                        )
+                    }
+                }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(AccentTheme.SPECIAL) { theme ->
+                        val (c1, c2, _) = accentPair(theme)
+                        val selected = state.settings.accent.equals(theme.key, ignoreCase = true)
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(99.dp))
+                                .background(if (selected) p.primary.copy(alpha = 0.16f) else p.surfaceHigh)
+                                .border(
+                                    1.dp,
+                                    if (selected) p.primary else p.border,
+                                    RoundedCornerShape(99.dp)
+                                )
+                                .clickable { onSelectTheme(theme) }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(Brush.linearGradient(listOf(c1, c2)))
+                            )
+                            Text(
+                                theme.displayName,
+                                color = if (selected) p.primary else p.textDim,
+                                fontSize = 11.sp,
+                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold
+                            )
                         }
                     }
                 }

@@ -14,15 +14,22 @@ enum class MovieStatus(val key: String, val labelEn: String, val labelHi: String
     }
 }
 
-enum class AccentTheme(val key: String, val displayName: String) {
+enum class AccentTheme(val key: String, val displayName: String, val isSpecial: Boolean = false) {
     GOLD("gold", "Cinema Gold"),
     CYAN("cyan", "Midnight Blue"),
     PURPLE("purple", "Royal Purple"),
     GREEN("green", "Emerald"),
     RED("red", "Classic Red"),
-    PINK("pink", "Rose Pink");
+    PINK("pink", "Rose Pink"),
+    TOKYO("tokyo", "Neo Tokyo", isSpecial = true),
+    PAPER("paper", "Editorial Paper", isSpecial = true),
+    VHS("vhs", "Retro VHS", isSpecial = true),
+    EMERALD("emerald", "Deep Emerald", isSpecial = true);
 
     companion object {
+        val STANDARD: List<AccentTheme> = entries.filter { !it.isSpecial }
+        val SPECIAL: List<AccentTheme> = entries.filter { it.isSpecial }
+
         fun fromKey(key: String?): AccentTheme =
             entries.firstOrNull { it.key.equals(key, ignoreCase = true) } ?: GOLD
     }
@@ -222,6 +229,10 @@ data class AppSettings(
     val language: String = "en",
     val soundEnabled: Boolean = true,
     val hapticsEnabled: Boolean = true,
+    val highRefreshRate: Boolean = true,
+    val notificationsEnabled: Boolean = true,
+    val dailyReminderEnabled: Boolean = false,
+    val keepScreenOn: Boolean = false,
     val viewMode: String = "GRID"
 )
 

@@ -13,6 +13,8 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.net.URLEncoder
+import java.time.Instant
 import java.util.concurrent.TimeUnit
 
 data class CloudVaultSnapshot(
@@ -21,14 +23,17 @@ data class CloudVaultSnapshot(
     val goals: List<WatchGoal>,
     val achievements: Map<String, Long>,
     val watchHistory: Map<String, Int>,
-    val clientUpdatedAt: Long
-)
+    val clientUpdatedAt: Long,
+    val serverUpdatedAt: Long = 0L
+) {
+    val effectiveUpdatedAt: Long
+        get() = if (clientUpdatedAt > 0L) clientUpdatedAt else serverUpdatedAt
+}
 
 /**
  * Uses Firebase Auth REST API + Cloud Firestore REST API so the native Android app
- * syncs directly with the existing `cinevault-bd449` project and shares the exact same
- * `users/{uid}/data/vault` document schema as the CineVault web app — without needing
- * a separate google-services.json file.
+ * syncs directly with `cinevault-bd449` and shares the exact same `users/{uid}/data/vault`
+ * schema (including merge semantics & server `updatedAt` timestamp) as the CineVault web app.
  */
 class FirebaseSyncClient {
     private val client = OkHttpClient.Builder()
@@ -40,6 +45,12 @@ class FirebaseSyncClient {
     private val gson = Gson()
     private val apiKey = CineVaultConfig.FIREBASE_API_KEY
     private val projectId = CineVaultConfig.FIREBASE_PROJECT_ID
+
+    private fun vaultDocName(uid: String) =
+        "projects/$projectId/databases/(default)/documents/users/$uid/data/vault"
+
+    private fun userDocName(uid: String) =
+        "projects/$projectId/databases/(default)/documents/users/$uid"
 
     suspend fun signIn(email: String, password: String): Result<AuthUser> = withContext(Dispatchers.IO) {
         runCatching {
@@ -59,6 +70,7 @@ class FirebaseSyncClient {
                     email = obj.get("email")?.asString ?: email,
                     displayName = obj.get("displayName")?.asString?.ifBlank { email.substringBefore("@") }
                         ?: email.substringBefore("@"),
+                    photoUrl = obj.get("photoUrl")?.asString.orEmpty(),
                     idToken = obj.get("idToken").asString,
                     refreshToken = obj.get("refreshToken").asString,
                     expiresAt = System.currentTimeMillis() + (obj.get("expiresIn")?.asLong ?: 3600L) * 1000L
@@ -104,6 +116,7 @@ class FirebaseSyncClient {
                     client.newCall(uReq).execute().close()
                 }
             }
+            upsertUserProfile(user)
             user
         }
     }
@@ -112,10 +125,10 @@ class FirebaseSyncClient {
         runCatching {
             val postParts = mutableListOf<String>()
             if (!idToken.isNullOrBlank()) {
-                postParts.add("id_token=${java.net.URLEncoder.encode(idToken, "UTF-8")}")
+                postParts.add("id_token=${URLEncoder.encode(idToken, "UTF-8")}")
             }
             if (!accessToken.isNullOrBlank()) {
-                postParts.add("access_token=${java.net.URLEncoder.encode(accessToken, "UTF-8")}")
+                postParts.add("access_token=${URLEncoder.encode(accessToken, "UTF-8")}")
             }
             if (postParts.isEmpty()) error("Missing Google credential token.")
             postParts.add("providerId=google.com")
@@ -150,6 +163,51 @@ class FirebaseSyncClient {
         }
     }
 
+    /**
+     * Uses Firestore :commit with updateMask + REQUEST_TIME serverTimestamp so
+     * Android writes match the web app's `setDoc(..., { merge: true, updatedAt: serverTimestamp() })`.
+     */
+    private fun commitMerge(
+        idToken: String,
+        docName: String,
+        fieldsPlain: JsonObject,
+        fieldPaths: List<String>,
+        serverTimestampField: String = "updatedAt"
+    ) {
+        val updateObj = JsonObject().apply {
+            addProperty("name", docName)
+            add("fields", jsonObjectToFields(fieldsPlain))
+        }
+        val maskPaths = JsonArray().apply { fieldPaths.forEach { add(it) } }
+        val transform = JsonObject().apply {
+            addProperty("fieldPath", serverTimestampField)
+            addProperty("setToServerValue", "REQUEST_TIME")
+        }
+        val writeObj = JsonObject().apply {
+            add("update", updateObj)
+            add("updateMask", JsonObject().apply { add("fieldPaths", maskPaths) })
+            add("updateTransforms", JsonArray().apply { add(transform) })
+        }
+        val commitBody = JsonObject().apply {
+            add("writes", JsonArray().apply { add(writeObj) })
+        }
+        val url = "https://firestore.googleapis.com/v1/projects/$projectId/databases/(default)/documents:commit"
+        val req = Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer $idToken")
+            .post(commitBody.toString().toRequestBody(jsonType))
+            .build()
+        client.newCall(req).execute().use { res ->
+            if (!res.isSuccessful) {
+                val errBody = res.body?.string().orEmpty()
+                if (res.code == 403) {
+                    error("Firestore permission denied (403). Deploy firestore.rules for your account.")
+                }
+                error("Cloud save failed (${res.code}): ${errBody.take(160)}")
+            }
+        }
+    }
+
     private fun upsertUserProfile(user: AuthUser) {
         runCatching {
             val plain = JsonObject().apply {
@@ -159,14 +217,13 @@ class FirebaseSyncClient {
                 addProperty("photoURL", user.photoUrl)
                 addProperty("role", "user")
             }
-            val bodyObj = JsonObject().apply { add("fields", jsonObjectToFields(plain)) }
-            val url = "https://firestore.googleapis.com/v1/projects/$projectId/databases/(default)/documents/users/${user.uid}?updateMask.fieldPaths=uid&updateMask.fieldPaths=email&updateMask.fieldPaths=displayName&updateMask.fieldPaths=photoURL&updateMask.fieldPaths=role"
-            val req = Request.Builder()
-                .url(url)
-                .header("Authorization", "Bearer ${user.idToken}")
-                .patch(bodyObj.toString().toRequestBody(jsonType))
-                .build()
-            client.newCall(req).execute().close()
+            commitMerge(
+                idToken = user.idToken,
+                docName = userDocName(user.uid),
+                fieldsPlain = plain,
+                fieldPaths = listOf("uid", "email", "displayName", "photoURL", "role"),
+                serverTimestampField = "updatedAt"
+            )
         }
     }
 
@@ -191,7 +248,8 @@ class FirebaseSyncClient {
     suspend fun refreshTokenIfNeeded(user: AuthUser): Result<AuthUser> = withContext(Dispatchers.IO) {
         if (System.currentTimeMillis() < user.expiresAt - 60_000L) return@withContext Result.success(user)
         runCatching {
-            val body = "grant_type=refresh_token&refresh_token=${user.refreshToken}"
+            val encoded = URLEncoder.encode(user.refreshToken, "UTF-8")
+            val body = "grant_type=refresh_token&refresh_token=$encoded"
             val req = Request.Builder()
                 .url("https://securetoken.googleapis.com/v1/token?key=$apiKey")
                 .post(body.toRequestBody("application/x-www-form-urlencoded".toMediaType()))
@@ -220,6 +278,7 @@ class FirebaseSyncClient {
             client.newCall(req).execute().use { res ->
                 if (res.code == 404) return@withContext Result.success(null)
                 val text = res.body?.string().orEmpty()
+                if (res.code == 403) error("Firestore permission denied (403). Deploy firestore.rules.")
                 if (!res.isSuccessful) error("Cloud load failed (${res.code})")
                 val root = JsonParser.parseString(text).asJsonObject
                 val fields = root.getAsJsonObject("fields") ?: return@withContext Result.success(null)
@@ -227,7 +286,15 @@ class FirebaseSyncClient {
 
                 val movies = plain.get("movies")?.takeIf { it.isJsonArray }?.let {
                     gson.fromJson(it, Array<MovieItem>::class.java)?.toList()
-                }.orEmpty()
+                }.orEmpty().map { m ->
+                    // Ensure non-null lists even if older web doc omitted optional fields
+                    m.copy(
+                        cast = m.cast ?: emptyList(),
+                        seasons = m.seasons ?: emptyList(),
+                        episodes = m.episodes ?: emptyList(),
+                        reviews = m.reviews ?: emptyList()
+                    )
+                }
                 val collections = plain.get("collections")?.takeIf { it.isJsonArray }?.let {
                     gson.fromJson(it, Array<MovieCollection>::class.java)?.toList()
                 }.orEmpty()
@@ -242,10 +309,20 @@ class FirebaseSyncClient {
                 plain.getAsJsonObject("watchHistory")?.entrySet()?.forEach { (k, v) ->
                     runCatching { history[k] = v.asInt }
                 }
-                val updatedAt = plain.get("clientUpdatedAt")?.takeIf { it.isJsonPrimitive }
+                val clientUpdatedAt = plain.get("clientUpdatedAt")?.takeIf { it.isJsonPrimitive }
+                    ?.let { runCatching { it.asLong }.getOrDefault(0L) } ?: 0L
+                val serverUpdatedAt = plain.get("updatedAt")?.takeIf { it.isJsonPrimitive }
                     ?.let { runCatching { it.asLong }.getOrDefault(0L) } ?: 0L
 
-                CloudVaultSnapshot(movies, collections, goals, achievements, history, updatedAt)
+                CloudVaultSnapshot(
+                    movies = movies,
+                    collections = collections,
+                    goals = goals,
+                    achievements = achievements,
+                    watchHistory = history,
+                    clientUpdatedAt = clientUpdatedAt,
+                    serverUpdatedAt = serverUpdatedAt
+                )
             }
         }
     }
@@ -260,18 +337,13 @@ class FirebaseSyncClient {
                 add("watchHistory", gson.toJsonTree(snapshot.watchHistory))
                 addProperty("clientUpdatedAt", snapshot.clientUpdatedAt)
             }
-            val bodyObj = JsonObject().apply {
-                add("fields", jsonObjectToFields(plain))
-            }
-            val url = "https://firestore.googleapis.com/v1/projects/$projectId/databases/(default)/documents/users/${user.uid}/data/vault"
-            val req = Request.Builder()
-                .url(url)
-                .header("Authorization", "Bearer ${user.idToken}")
-                .patch(bodyObj.toString().toRequestBody(jsonType))
-                .build()
-            client.newCall(req).execute().use { res ->
-                if (!res.isSuccessful) error("Cloud save failed (${res.code})")
-            }
+            commitMerge(
+                idToken = user.idToken,
+                docName = vaultDocName(user.uid),
+                fieldsPlain = plain,
+                fieldPaths = listOf("movies", "collections", "goals", "achievements", "watchHistory", "clientUpdatedAt"),
+                serverTimestampField = "updatedAt"
+            )
         }
     }
 
@@ -331,6 +403,11 @@ class FirebaseSyncClient {
         v.has("booleanValue") -> JsonPrimitive(v.get("booleanValue").asBoolean)
         v.has("integerValue") -> JsonPrimitive(v.get("integerValue").asString.toLongOrNull() ?: 0L)
         v.has("doubleValue") -> JsonPrimitive(v.get("doubleValue").asDouble)
+        v.has("timestampValue") -> {
+            val iso = v.get("timestampValue").asString
+            val ms = runCatching { Instant.parse(iso).toEpochMilli() }.getOrDefault(0L)
+            JsonPrimitive(ms)
+        }
         v.has("nullValue") -> JsonNull.INSTANCE
         v.has("arrayValue") -> {
             val arr = JsonArray()

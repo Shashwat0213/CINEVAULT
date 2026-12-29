@@ -1,8 +1,12 @@
 package com.cinevault.app.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,11 +39,14 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import coil.Coil
+import coil.annotation.ExperimentalCoilApi
 import coil.compose.AsyncImage
 import com.cinevault.app.BuildConfig
 import com.cinevault.app.data.AccentTheme
 import com.cinevault.app.data.CineVaultConfig
 import com.cinevault.app.data.WatchGoal
+import com.cinevault.app.data.WatchReminderHelper
 import com.cinevault.app.ui.components.GoogleLogoIcon
 import com.cinevault.app.ui.components.SectionHeader
 import com.cinevault.app.ui.components.safeOpenUrl
@@ -54,11 +61,13 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
+@OptIn(ExperimentalCoilApi::class)
 @Composable
 fun ProfileScreen(
     state: VaultUiState,
     strings: CvStrings,
     vm: CineVaultViewModel,
+    detectedMaxRefreshHz: Int = 60,
     onOpenAuth: () -> Unit,
     onNotify: (String) -> Unit
 ) {
@@ -580,6 +589,22 @@ fun ProfileScreen(
 
         // Settings Card
         item {
+            var pendingDailyAfterGrant by remember { mutableStateOf(false) }
+            val notifPermLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.RequestPermission()
+            ) { granted ->
+                if (granted) {
+                    vm.toggleNotifications(true)
+                    if (pendingDailyAfterGrant) {
+                        pendingDailyAfterGrant = false
+                        vm.toggleDailyReminder(true)
+                    }
+                } else {
+                    pendingDailyAfterGrant = false
+                    onNotify("Notification permission denied")
+                }
+            }
+
             SectionHeader(title = strings.settings)
             Spacer(Modifier.height(8.dp))
             Column(
@@ -591,15 +616,16 @@ fun ProfileScreen(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                // Standard Accent Themes (6)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Accent Theme", color = p.text, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text("Accent Themes", color = p.text, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        AccentTheme.entries.forEach { theme ->
+                        AccentTheme.STANDARD.forEach { theme ->
                             val (c1, c2, _) = accentPair(theme)
                             val selected = state.settings.accent.equals(theme.key, ignoreCase = true)
                             Column(
@@ -642,14 +668,121 @@ fun ProfileScreen(
                     }
                 }
 
+                // Special Themes (4 — Neo Tokyo, Editorial Paper, Retro VHS, Deep Emerald)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Special Themes", color = p.text, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AccentTheme.SPECIAL.chunked(2).forEach { rowThemes ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                rowThemes.forEach { theme ->
+                                    val (c1, c2, _) = accentPair(theme)
+                                    val selected = state.settings.accent.equals(theme.key, ignoreCase = true)
+                                    Row(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(if (selected) p.primary.copy(alpha = 0.16f) else p.surfaceHigh)
+                                            .border(
+                                                if (selected) 1.5.dp else 1.dp,
+                                                if (selected) p.primary else p.border,
+                                                RoundedCornerShape(12.dp)
+                                            )
+                                            .clickable { vm.setAccent(theme) }
+                                            .padding(horizontal = 10.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(16.dp)
+                                                .clip(CircleShape)
+                                                .background(Brush.linearGradient(listOf(c1, c2)))
+                                        )
+                                        Text(
+                                            theme.displayName,
+                                            color = if (selected) p.primary else p.text,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 HorizontalDivider(color = p.border)
 
                 SettingsToggleRow(
                     icon = if (state.settings.lightMode) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
                     title = "Appearance",
-                    subtitle = if (state.settings.lightMode) "Light mode" else "Dark cinema mode",
-                    checked = state.settings.lightMode,
+                    subtitle = when {
+                        p.theme == AccentTheme.PAPER -> "Editorial Paper (light)"
+                        p.theme.isSpecial -> "${p.theme.displayName} (custom palette)"
+                        state.settings.lightMode -> "Light mode"
+                        else -> "Dark cinema mode"
+                    },
+                    checked = !p.isDark,
                     onToggle = { vm.toggleLightMode() }
+                )
+
+                SettingsToggleRow(
+                    icon = Icons.Rounded.Speed,
+                    title = "High Refresh Rate",
+                    subtitle = if (detectedMaxRefreshHz > 60) {
+                        if (state.settings.highRefreshRate) "Smooth ${detectedMaxRefreshHz} Hz enabled"
+                        else "Locked to 60 Hz (device supports ${detectedMaxRefreshHz} Hz)"
+                    } else "60 Hz display detected",
+                    checked = state.settings.highRefreshRate,
+                    onToggle = { vm.toggleHighRefreshRate() }
+                )
+
+                SettingsToggleRow(
+                    icon = Icons.Rounded.NotificationsActive,
+                    title = "Push Notifications",
+                    subtitle = if (state.settings.notificationsEnabled) "Achievements, updates & reminders" else "Muted",
+                    checked = state.settings.notificationsEnabled,
+                    onToggle = {
+                        val next = !state.settings.notificationsEnabled
+                        if (next && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                        ) {
+                            notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            vm.toggleNotifications(next)
+                        }
+                    }
+                )
+
+                SettingsToggleRow(
+                    icon = Icons.Rounded.Alarm,
+                    title = "Daily Movie Reminder",
+                    subtitle = if (state.settings.dailyReminderEnabled) "Every day at 8:30 PM" else "Off",
+                    checked = state.settings.dailyReminderEnabled,
+                    onToggle = {
+                        val next = !state.settings.dailyReminderEnabled
+                        if (next && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                        ) {
+                            pendingDailyAfterGrant = true
+                            notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            vm.toggleDailyReminder(next)
+                        }
+                    }
+                )
+
+                SettingsToggleRow(
+                    icon = Icons.Rounded.BrightnessHigh,
+                    title = "Keep Screen On",
+                    subtitle = if (state.settings.keepScreenOn) "Display stays awake in app" else "Normal screen timeout",
+                    checked = state.settings.keepScreenOn,
+                    onToggle = { vm.toggleKeepScreenOn() }
                 )
 
                 SettingsToggleRow(
@@ -675,6 +808,40 @@ fun ProfileScreen(
                     checked = state.settings.hapticsEnabled,
                     onToggle = { vm.toggleHaptics() }
                 )
+
+                HorizontalDivider(color = p.border)
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable {
+                            runCatching {
+                                val loader = Coil.imageLoader(context)
+                                loader.memoryCache?.clear()
+                                loader.diskCache?.clear()
+                            }
+                            onNotify("✓ Poster image cache cleared")
+                        }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(p.surfaceHigh),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Rounded.CleaningServices, contentDescription = null, tint = p.accent, modifier = Modifier.size(19.dp))
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Clear Image Cache", color = p.text, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("Free storage used by cached posters", color = p.textDim, fontSize = 11.sp)
+                    }
+                    Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = p.textMute)
+                }
             }
         }
 

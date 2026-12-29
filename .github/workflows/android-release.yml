@@ -70,12 +70,12 @@ jobs:
           > **Note:** This APK is signed with a debug certificate for direct sideload installation (Android may prompt you to allow "Install unknown apps" from your browser or file manager).
 
           ### ✨ Highlights
-          - **New Minimalist CineVault Logo & Adaptive Icons** (brushed gold + violet cinema monogram)
-          - **Continue with Google (Firebase Auth)** matching the website gateway modal, with Google profile photo avatar & seamless web sync (`users/{uid}/data/vault`)
-          - **Website-Matched Smooth UI:** Ambient radial-gradient cinema backdrop, animated screen transitions, dark/light modes, and 6 accent themes
-          - **In-App Updates:** Checks GitHub Releases automatically + manual **Check for Updates**, live download progress bar, and direct installer launch
-          - **Native Android Features:** Live offline network banner, haptic feedback toggle, pinch-to-zoom fullscreen poster viewer, **Remind Me Tonight** notifications, home-screen quick shortcuts (Search, Random Pick, Vault), and native Share
-          - **Complete Feature Parity:** Live TMDB search & upcoming releases (Render proxy + iTunes fallback), multi-season episode tracker with ratings, India watch providers, spoiler-safe reviews, auto-saving notes, 5-sec Undo delete, custom & smart collections, Watch Goals, 15 Achievements, Watch Calendar heatmap, Yearly Wrap-Up, `EN` / `हिंदी`, and JSON Export/Import (**Merge / Replace**)
+          - **High Refresh Rate (90Hz / 120Hz):** Auto-selects the highest supported display refresh rate with a toggle in Settings
+          - **All 10 Website Themes:** All 6 Accent Themes (*Cinema Gold, Midnight Blue, Royal Purple, Emerald, Classic Red, Rose Pink*) + all 4 Special Themes (*Neo Tokyo, Editorial Paper, Retro VHS, Deep Emerald*) with authentic colors, radial glows, and card corner styles — available on both **Discover** and **Settings**
+          - **Fixed Firebase Cloud Sync (Web ↔ App Parity):** Uses Firestore `:commit` merge with `updateMask` and `REQUEST_TIME` server timestamps, parses `timestampValue`, URL-encodes refresh tokens, protects non-empty local vaults from empty cloud wipes (on both Android & Web), and flushes pending edits on app background
+          - **Continue with Google (Firebase Auth)** matching the website gateway modal, with Google profile photo avatar
+          - **Native Android Features:** Post Notifications toggle (Achievements, Updates & Reminders), Daily 8:30 PM Movie Reminder, Keep Screen On toggle, Clear Image Cache, live offline banner, haptic feedback, pinch-to-zoom poster viewer, and home-screen quick shortcuts (`Search`, `Random Pick`, `My Vault`)
+          - **In-App Updates:** Checks GitHub Releases automatically + manual **Check for Updates**, live download progress bar, and direct APK installer launch
           EOF
           )
           if gh release view "$TAG" > /dev/null 2>&1; then

@@ -564,24 +564,24 @@ fun CinemaBackdrop(modifier: Modifier = Modifier) {
             .fillMaxSize()
             .background(p.bg)
     ) {
-        val alphaScale = if (p.isDark) 1f else 0.45f
+        val alphaScale = if (p.isDark) 1f else 0.35f
         drawRect(
             brush = Brush.radialGradient(
-                colors = listOf(p.accent.copy(alpha = 0.16f * alphaScale), Color.Transparent),
+                colors = listOf(p.glowTopLeft.copy(alpha = 0.18f * alphaScale), Color.Transparent),
                 center = Offset(size.width * 0.10f, size.height * 0.04f),
                 radius = size.width * 0.95f
             )
         )
         drawRect(
             brush = Brush.radialGradient(
-                colors = listOf(p.primary.copy(alpha = 0.12f * alphaScale), Color.Transparent),
+                colors = listOf(p.glowTopRight.copy(alpha = 0.14f * alphaScale), Color.Transparent),
                 center = Offset(size.width * 0.92f, size.height * 0.12f),
                 radius = size.width * 0.85f
             )
         )
         drawRect(
             brush = Brush.radialGradient(
-                colors = listOf(Color(0xFFEC4899).copy(alpha = 0.09f * alphaScale), Color.Transparent),
+                colors = listOf(p.glowBottom.copy(alpha = 0.12f * alphaScale), Color.Transparent),
                 center = Offset(size.width * 0.50f, size.height * 0.98f),
                 radius = size.width * 0.90f
             )

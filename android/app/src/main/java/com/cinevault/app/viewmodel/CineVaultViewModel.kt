@@ -228,6 +228,14 @@ class CineVaultViewModel(app: Application) : AndroidViewModel(app) {
                 val first = newlyUnlocked.first()
                 beep(ToneGenerator.TONE_PROP_ACK)
                 showToast("🏆 ${first.name} unlocked!")
+                if (s.settings.notificationsEnabled) {
+                    WatchReminderHelper.showNotification(
+                        context = getApplication(),
+                        title = "🏆 Achievement Unlocked!",
+                        body = "${first.icon} ${first.name} — ${first.desc}",
+                        channelId = WatchReminderHelper.CHANNEL_ACHIEVEMENTS
+                    )
+                }
             }
         }
     }
@@ -777,6 +785,44 @@ class CineVaultViewModel(app: Application) : AndroidViewModel(app) {
         showToast(if (next) "📳 Haptics On" else "Haptics Off")
     }
 
+    fun toggleHighRefreshRate() {
+        val next = !_state.value.settings.highRefreshRate
+        _state.update { it.copy(settings = it.settings.copy(highRefreshRate = next)) }
+        persistAndSync(markDataChanged = false)
+        showToast(if (next) "⚡ High Refresh Rate On (90/120Hz)" else "Standard 60Hz mode")
+    }
+
+    fun toggleNotifications(enabled: Boolean) {
+        _state.update { it.copy(settings = it.settings.copy(notificationsEnabled = enabled)) }
+        if (!enabled) {
+            WatchReminderHelper.setDailyReminder(getApplication(), false)
+            _state.update { it.copy(settings = it.settings.copy(dailyReminderEnabled = false)) }
+        }
+        persistAndSync(markDataChanged = false)
+        showToast(if (enabled) "🔔 Notifications Enabled" else "🔕 Notifications Muted")
+    }
+
+    fun toggleDailyReminder(enabled: Boolean) {
+        _state.update {
+            it.copy(
+                settings = it.settings.copy(
+                    dailyReminderEnabled = enabled,
+                    notificationsEnabled = if (enabled) true else it.settings.notificationsEnabled
+                )
+            )
+        }
+        WatchReminderHelper.setDailyReminder(getApplication(), enabled)
+        persistAndSync(markDataChanged = false)
+        showToast(if (enabled) "🍿 Daily 8:30 PM reminder set!" else "Daily reminder turned off")
+    }
+
+    fun toggleKeepScreenOn() {
+        val next = !_state.value.settings.keepScreenOn
+        _state.update { it.copy(settings = it.settings.copy(keepScreenOn = next)) }
+        persistAndSync(markDataChanged = false)
+        showToast(if (next) "☀️ Keep Screen On enabled" else "Keep Screen On disabled")
+    }
+
     // ---- Backup Export / Import ----
     fun buildExportJson(): String {
         val s = _state.value
@@ -932,6 +978,14 @@ class CineVaultViewModel(app: Application) : AndroidViewModel(app) {
                     _state.update { it.copy(updateInfo = info, isCheckingUpdate = false) }
                     if (info.isUpdateAvailable) {
                         showToast("⬆️ Update v${info.latestVersion} available!")
+                        if (_state.value.settings.notificationsEnabled) {
+                            WatchReminderHelper.showNotification(
+                                context = getApplication(),
+                                title = "⬆️ CineVault v${info.latestVersion} Available",
+                                body = "Tap to open CineVault and install the latest update.",
+                                channelId = WatchReminderHelper.CHANNEL_UPDATES
+                            )
+                        }
                     } else if (!silent) {
                         showToast("✓ You're on the latest version (v${info.currentVersion})")
                     }
@@ -1042,6 +1096,19 @@ class CineVaultViewModel(app: Application) : AndroidViewModel(app) {
         showToast("Logged out")
     }
 
+    private fun syncedTimeLabel(): String {
+        val fmt = java.text.SimpleDateFormat("h:mm a", Locale.US)
+        return "Synced • ${fmt.format(java.util.Date())}"
+    }
+
+    fun flushPendingSync() {
+        val job = cloudSaveJob
+        if (job != null && job.isActive && _state.value.authUser != null) {
+            job.cancel()
+            syncWithCloud(pullFirst = false)
+        }
+    }
+
     fun syncWithCloud(pullFirst: Boolean = true) {
         val currentUser = _state.value.authUser ?: return
         viewModelScope.launch {
@@ -1058,23 +1125,37 @@ class CineVaultViewModel(app: Application) : AndroidViewModel(app) {
 
             if (pullFirst) {
                 val cloudRes = firebase.loadCloudVault(refreshed)
+                cloudRes.onFailure { err ->
+                    _state.update { it.copy(isSyncing = false, syncStatus = "Sync failed") }
+                    showToast(err.message ?: "Cloud load failed", isError = true)
+                    return@launch
+                }
                 cloudRes.onSuccess { cloud ->
-                    val localCount = _state.value.vault.size
-                    if (cloud != null && (cloud.clientUpdatedAt >= vaultUpdatedAt || (localCount == 0 && cloud.movies.isNotEmpty()))) {
-                        vaultUpdatedAt = cloud.clientUpdatedAt.takeIf { it > 0 } ?: System.currentTimeMillis()
-                        _state.update {
-                            it.copy(
-                                vault = cloud.movies,
-                                collections = cloud.collections,
-                                goals = cloud.goals,
-                                achievements = cloud.achievements,
-                                watchHistory = cloud.watchHistory,
-                                isSyncing = false,
-                                syncStatus = "Synced"
-                            )
+                    if (cloud != null) {
+                        val cloudTime = cloud.effectiveUpdatedAt
+                        val localCount = _state.value.vault.size
+                        val cloudHasData = cloud.movies.isNotEmpty() ||
+                            cloud.collections.isNotEmpty() ||
+                            cloud.goals.isNotEmpty()
+                        val cloudIsNewer = cloudTime > 0L && cloudTime >= vaultUpdatedAt
+                        val shouldPull = cloudHasData && (cloudIsNewer || localCount == 0)
+
+                        if (shouldPull) {
+                            vaultUpdatedAt = cloudTime.takeIf { it > 0L } ?: System.currentTimeMillis()
+                            _state.update {
+                                it.copy(
+                                    vault = cloud.movies,
+                                    collections = cloud.collections,
+                                    goals = cloud.goals,
+                                    achievements = cloud.achievements,
+                                    watchHistory = cloud.watchHistory,
+                                    isSyncing = false,
+                                    syncStatus = syncedTimeLabel()
+                                )
+                            }
+                            persistAndSync(markDataChanged = false)
+                            return@launch
                         }
-                        persistAndSync(markDataChanged = false)
-                        return@launch
                     }
                 }
             }
@@ -1092,10 +1173,11 @@ class CineVaultViewModel(app: Application) : AndroidViewModel(app) {
             firebase.saveCloudVault(refreshed, snap)
                 .onSuccess {
                     vaultUpdatedAt = now
-                    _state.update { it.copy(isSyncing = false, syncStatus = "Synced") }
+                    _state.update { it.copy(isSyncing = false, syncStatus = syncedTimeLabel()) }
                 }
-                .onFailure {
+                .onFailure { err ->
                     _state.update { it.copy(isSyncing = false, syncStatus = "Sync failed") }
+                    showToast(err.message ?: "Cloud save failed", isError = true)
                 }
         }
     }

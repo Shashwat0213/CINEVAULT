@@ -228,9 +228,12 @@
           ? data.clientUpdatedAt
           : (data.updatedAt && typeof data.updatedAt.toMillis === "function" ? data.updatedAt.toMillis() : 0);
         const localUpdatedAt = getLocalUpdatedAt();
-        const hasCloudData = Array.isArray(data.movies) || Array.isArray(data.collections) || Array.isArray(data.goals);
+        const hasCloudData =
+          (Array.isArray(data.movies) && data.movies.length > 0) ||
+          (Array.isArray(data.collections) && data.collections.length > 0) ||
+          (Array.isArray(data.goals) && data.goals.length > 0);
 
-        if (hasCloudData && (cloudUpdatedAt >= localUpdatedAt || (state.vault.length === 0 && Array.isArray(data.movies) && data.movies.length > 0))) {
+        if (hasCloudData && (cloudUpdatedAt >= localUpdatedAt || state.vault.length === 0)) {
           if (Array.isArray(data.movies)) state.vault = data.movies;
           if (Array.isArray(data.collections)) state.collections = data.collections;
           if (data.achievements && typeof data.achievements === "object") state.achievements = data.achievements;

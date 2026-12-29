@@ -2,7 +2,10 @@ package com.cinevault.app
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.view.Display
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -33,6 +36,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
@@ -54,16 +60,30 @@ import com.cinevault.app.ui.theme.stringsFor
 import com.cinevault.app.viewmodel.CineVaultViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
     private val pendingDeepLink = MutableStateFlow<Uri?>(null)
+    private var maxSupportedRefreshHz: Int = 60
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        maxSupportedRefreshHz = applyDisplayRefreshRate(enabled = true)
         intent?.data?.let { pendingDeepLink.value = it }
         setContent {
-            CineVaultApp(pendingDeepLink = pendingDeepLink)
+            CineVaultApp(
+                pendingDeepLink = pendingDeepLink,
+                detectedMaxRefreshHz = maxSupportedRefreshHz,
+                onApplyRefreshRate = { enabled -> applyDisplayRefreshRate(enabled) },
+                onApplyKeepScreenOn = { keepOn ->
+                    if (keepOn) {
+                        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    } else {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    }
+                }
+            )
         }
     }
 
@@ -71,6 +91,31 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         intent.data?.let { pendingDeepLink.value = it }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun applyDisplayRefreshRate(enabled: Boolean): Int {
+        val currentDisplay: Display = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            display
+        } else {
+            windowManager.defaultDisplay
+        }) ?: return 60
+
+        val currentMode = currentDisplay.mode
+        val sameResModes = currentDisplay.supportedModes.filter {
+            it.physicalWidth == currentMode.physicalWidth &&
+                it.physicalHeight == currentMode.physicalHeight
+        }.ifEmpty { currentDisplay.supportedModes.toList() }
+
+        val bestMode = sameResModes.maxByOrNull { it.refreshRate } ?: currentMode
+        val sixtyMode = sameResModes.minByOrNull { kotlin.math.abs(it.refreshRate - 60f) } ?: currentMode
+        val target = if (enabled) bestMode else sixtyMode
+
+        val params = window.attributes
+        params.preferredDisplayModeId = target.modeId
+        params.preferredRefreshRate = target.refreshRate
+        window.attributes = params
+        return bestMode.refreshRate.roundToInt()
     }
 }
 
@@ -95,6 +140,9 @@ private fun parseFragmentParams(fragment: String?): Map<String, String> {
 @Composable
 private fun CineVaultApp(
     pendingDeepLink: MutableStateFlow<Uri?>,
+    detectedMaxRefreshHz: Int,
+    onApplyRefreshRate: (Boolean) -> Int,
+    onApplyKeepScreenOn: (Boolean) -> Unit,
     vm: CineVaultViewModel = viewModel()
 ) {
     val state by vm.state.collectAsState()
@@ -102,6 +150,25 @@ private fun CineVaultApp(
     val accent = AccentTheme.fromKey(state.settings.accent)
     val strings = stringsFor(state.settings.language)
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    LaunchedEffect(state.settings.highRefreshRate) {
+        onApplyRefreshRate(state.settings.highRefreshRate)
+    }
+
+    LaunchedEffect(state.settings.keepScreenOn) {
+        onApplyKeepScreenOn(state.settings.keepScreenOn)
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val obs = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                vm.flushPendingSync()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
 
     CineVaultTheme(accent = accent, lightMode = state.settings.lightMode) {
         val p = LocalCinePalette.current
@@ -369,6 +436,10 @@ private fun CineVaultApp(
                                     onOpenAuth = {
                                         vm.clearAuthMessage()
                                         showAuthDialog = true
+                                    },
+                                    onSelectTheme = { theme ->
+                                        haptic()
+                                        vm.setAccent(theme)
                                     }
                                 )
                             }
@@ -438,6 +509,7 @@ private fun CineVaultApp(
                                     state = state,
                                     strings = strings,
                                     vm = vm,
+                                    detectedMaxRefreshHz = detectedMaxRefreshHz,
                                     onOpenAuth = {
                                         vm.clearAuthMessage()
                                         showAuthDialog = true
