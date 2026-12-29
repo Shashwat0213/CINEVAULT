@@ -9,7 +9,7 @@ on:
       tag:
         description: 'Release tag (e.g. v2.0.0)'
         required: true
-        default: 'v2.0.0'
+        default: 'v3.0.0'
 
 permissions:
   contents: write
@@ -63,17 +63,19 @@ jobs:
           TAG="${{ steps.prep.outputs.tag }}"
           APK="${{ steps.prep.outputs.apk }}"
           NOTES=$(cat <<'EOF'
-          ## 🎬 CineVault Android v2.0.0 — Clean, Fast & Redesigned
+          ## 🎬 CineVault Android v3.0.0 — Exact Website Experience + Native Features
 
           Download the attached **`.apk`** file below (Android **8.0+ / API 26–35**).
-          > **Note:** Because CI builds use an ephemeral debug keystore, if Android shows a conflicting signature message over an older version, uninstall the old APK once before installing `v2.0.0` (your Firebase cloud data stays safe).
+          > **Note:** Because CI builds use an ephemeral debug keystore, if Android shows a conflicting signature message over an older version, uninstall the old APK once before installing `v3.0.0` (your Firebase cloud data stays safe).
 
-          ### ✨ What's New in v2.0.0
-          - **Silky 60 / 90 / 120 FPS Performance:** Now built as a **non-debuggable AOT Release APK** (much smoother scrolling!), cached `drawWithCache` backdrop gradients, zero-overhead card clicks, tuned `RGB_565` Coil image cache, and a **3-mode Refresh Rate selector** (*Auto / 90 Hz / 60 Hz*)
-          - **Clean, Decluttered UI (No Repetition):** Streamlined **Discover** (single Spotlight Hero, Continue Watching, Top Rated, Upcoming), moved **App Updates** right to the top of **Profile**, combined **Stats + Share Wrapped** and **Goals + Badges**, kept **one single Theme Picker** (all 6 Accent + 4 Special themes), and removed waste toggles (*Sound Feedback*, *Keep Screen On*, noisy mini heatmap wall)
-          - **Automatic Startup Update Popup + Notification:** Pops up right when the app opens whenever a newer GitHub Release exists, with live download progress bar and one-tap install
-          - **New Professional Brand Logo:** Timeless matte champagne-gold film-aperture `C + Play` mark on obsidian `#09090B`
-          - **Fixed Google Sign-In Flow:** Opens in full default browser (avoids Custom Tab popup blocks), persists OAuth nonce across process death via `SharedPreferences`, uses `localStorage` + `browserLocalPersistence` in `auth-bridge.html`, and includes explicit error codes + redirect fallback
+          ### ✨ What's New in v3.0.0
+          - **100% Exact Website Experience:** Loads the exact live CineVault web app (`https://shashwat0213.github.io/CINEVAULT/`) inside a hardware-accelerated Chromium engine — identical layout, opening loader, animations, silent button, all themes, TMDB search, Firebase sync, reviews, episode tracker, collections, sound effects, and Hindi/English toggle!
+          - **Auto In-App Update Popup & Latest Releases:** Checks GitHub Releases automatically when the app opens, shows a sleek update popup dialog + notification with live download progress bar and one-tap APK install (`⋯ → App Update`)
+          - **Native Android Features Kept:**
+            - **Notifications** (App updates, achievement unlocks, daily 8:30 PM watch reminder)
+            - **Refresh Rate Control** (`Auto 120Hz / 90 Hz / 60 Hz` in `⋯ → Android Settings`)
+            - **Google Sign-In Bridge** (opens full default browser so Google login works cleanly and syncs straight into Firebase Auth)
+            - **Native Share, JSON Backup Export/Import, Home Screen Shortcuts, Back Button Modal Handling, Dynamic Status/Nav Bar Theme Sync, & Offline Fallback Screen**
           EOF
           )
           if gh release view "$TAG" > /dev/null 2>&1; then
