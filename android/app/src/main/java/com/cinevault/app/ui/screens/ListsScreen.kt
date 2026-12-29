@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForwardIos
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -162,7 +163,7 @@ fun ListsScreen(
             }
         }
 
-        item { Spacer(Modifier.height(84.dp)) }
+        item { Spacer(Modifier.height(112.dp)) }
     }
 
     if (showCreateDialog) {
@@ -306,7 +307,7 @@ private fun CustomCollectionCard(
                     Text("View", color = p.primary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     Spacer(Modifier.width(2.dp))
                     Icon(
-                        Icons.Rounded.ArrowForwardIos,
+                        Icons.AutoMirrored.Rounded.ArrowForwardIos,
                         contentDescription = null,
                         tint = p.primary,
                         modifier = Modifier.size(11.dp)

@@ -18,6 +18,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Login
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -256,7 +260,7 @@ fun ProfileScreen(
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.weight(0.75f)
                         ) {
-                            Icon(Icons.Rounded.Logout, contentDescription = null, modifier = Modifier.size(16.dp), tint = p.danger)
+                            Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(16.dp), tint = p.danger)
                             Spacer(Modifier.width(4.dp))
                             Text("Logout", color = p.danger, fontWeight = FontWeight.Bold)
                         }
@@ -293,7 +297,7 @@ fun ProfileScreen(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(Icons.Rounded.Login, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.AutoMirrored.Rounded.Login, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Sign In / Create Account", fontWeight = FontWeight.ExtraBold)
                     }
@@ -794,7 +798,7 @@ fun ProfileScreen(
                 )
 
                 SettingsToggleRow(
-                    icon = if (state.settings.soundEnabled) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff,
+                    icon = if (state.settings.soundEnabled) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
                     title = "Sound Feedback",
                     subtitle = if (state.settings.soundEnabled) "UI chimes enabled" else "Muted",
                     checked = state.settings.soundEnabled,
@@ -1066,7 +1070,7 @@ fun ProfileScreen(
             }
         }
 
-        item { Spacer(Modifier.height(84.dp)) }
+        item { Spacer(Modifier.height(112.dp)) }
     }
 
     if (showAddGoalDialog) {

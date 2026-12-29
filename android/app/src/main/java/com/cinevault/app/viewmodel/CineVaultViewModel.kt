@@ -41,6 +41,7 @@ data class VaultUiState(
     val isSearching: Boolean = false,
     val searchResults: List<SearchResultItem> = emptyList(),
     val searchAttempted: Boolean = false,
+    val addingSourceIds: Set<String> = emptySet(),
     // Upcoming
     val upcomingReleases: List<UpcomingRelease> = emptyList(),
     val isLoadingUpcoming: Boolean = false,
@@ -290,6 +291,7 @@ class CineVaultViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun addFromSearchResult(item: SearchResultItem, onAdded: ((String) -> Unit)? = null) {
+        if (item.sourceId in _state.value.addingSourceIds) return
         val existing = _state.value.vault.firstOrNull {
             it.sourceId == item.sourceId ||
                 (it.title.equals(item.title, ignoreCase = true) && it.year == item.year)
@@ -299,18 +301,24 @@ class CineVaultViewModel(app: Application) : AndroidViewModel(app) {
             onAdded?.invoke(existing.id)
             return
         }
+        _state.update { it.copy(addingSourceIds = it.addingSourceIds + item.sourceId) }
         viewModelScope.launch {
-            showToast("Adding ${item.title}…")
-            val extra = if (item.source == "tmdb" && item.tmdbId != null) {
-                tmdb.fetchDetails(item.tmdbId, item.isSeries)
-            } else null
-            val movie = CineVaultStore.buildMovieItem(item, extra, "want")
-            _state.update { it.copy(vault = listOf(movie) + it.vault) }
-            beep(ToneGenerator.TONE_PROP_ACK)
-            evaluateAchievements()
-            persistAndSync()
-            showToast("✓ ${movie.title} added")
-            onAdded?.invoke(movie.id)
+            try {
+                val extra = if (item.source == "tmdb" && item.tmdbId != null) {
+                    tmdb.fetchDetails(item.tmdbId, item.isSeries)
+                } else null
+                val movie = CineVaultStore.buildMovieItem(item, extra, "want")
+                _state.update { it.copy(vault = listOf(movie) + it.vault) }
+                beep(ToneGenerator.TONE_PROP_ACK)
+                evaluateAchievements()
+                persistAndSync()
+                showToast("✓ ${movie.title} added")
+                onAdded?.invoke(movie.id)
+            } catch (_: Exception) {
+                showToast("Could not add ${item.title}. Please try again.", isError = true)
+            } finally {
+                _state.update { it.copy(addingSourceIds = it.addingSourceIds - item.sourceId) }
+            }
         }
     }
 

@@ -15,17 +15,21 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.cinevault.app.R
 import com.cinevault.app.data.AccentTheme
 import com.cinevault.app.data.MovieItem
@@ -33,12 +37,14 @@ import com.cinevault.app.data.UpcomingRelease
 import com.cinevault.app.ui.components.PosterArtwork
 import com.cinevault.app.ui.components.SectionHeader
 import com.cinevault.app.ui.components.TmdbStatusPill
+import com.cinevault.app.ui.components.bounceClick
+import com.cinevault.app.ui.components.genreTint
 import com.cinevault.app.ui.theme.CvStrings
 import com.cinevault.app.ui.theme.LocalCinePalette
 import com.cinevault.app.ui.theme.accentPair
 import com.cinevault.app.viewmodel.VaultUiState
 import java.text.SimpleDateFormat
-import java.util.Date
+import java.util.Calendar
 import java.util.Locale
 
 @Composable
@@ -55,77 +61,121 @@ fun DiscoverScreen(
     onSelectTheme: (AccentTheme) -> Unit
 ) {
     val p = LocalCinePalette.current
-    val watchingList = state.vault.filter {
-        it.status == "watching" || (it.isSeries && it.episodeProgressPercent in 1..99)
-    }.sortedByDescending { it.lastWatched ?: it.watchedAt ?: it.addedAt }
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
 
-    val topRated = state.vault.filter { it.userRating > 0 }
-        .sortedWith(compareByDescending<MovieItem> { it.userRating }.thenByDescending { it.addedAt })
-        .take(10)
+    val watchingList = remember(state.vault) {
+        state.vault.filter {
+            it.status == "watching" || (it.isSeries && it.episodeProgressPercent in 1..99)
+        }.sortedByDescending { it.lastWatched ?: it.watchedAt ?: it.addedAt }
+    }
 
-    val trending = state.vault.sortedByDescending { m ->
-        var score = 0.0
-        val daysOld = (System.currentTimeMillis() - m.addedAt) / 86_400_000.0
-        if (daysOld in 0.0..30.0) score += (20.0 - daysOld)
-        score += m.userRating * 3.0 + m.tmdbRating * 1.5
-        if (m.status == "watching") score += 15.0 else if (m.status == "want") score += 8.0
-        if (m.favorite) score += 12.0
-        score += m.reviews.size * 5.0
-        if (m.isSeries) score += m.episodeProgressPercent * 0.15
-        score
-    }.take(10)
+    val topRated = remember(state.vault) {
+        state.vault.filter { it.userRating > 0 }
+            .sortedWith(compareByDescending<MovieItem> { it.userRating }.thenByDescending { it.addedAt })
+            .take(10)
+    }
 
-    val topGenres = state.vault.filter { it.status == "watched" || it.favorite }
-        .flatMap { m -> m.genreList.map { it to if (m.favorite) 2 else 1 } }
-        .groupBy({ it.first }, { it.second })
-        .mapValues { it.value.sum() }
-        .entries.sortedByDescending { it.value }.take(4).map { it.key.lowercase(Locale.US) }
+    val trending = remember(state.vault) {
+        state.vault.sortedByDescending { m ->
+            var score = 0.0
+            val daysOld = (System.currentTimeMillis() - m.addedAt) / 86_400_000.0
+            if (daysOld in 0.0..30.0) score += (20.0 - daysOld)
+            score += m.userRating * 3.0 + m.tmdbRating * 1.5
+            if (m.status == "watching") score += 15.0 else if (m.status == "want") score += 8.0
+            if (m.favorite) score += 12.0
+            score += m.reviews.size * 5.0
+            if (m.isSeries) score += m.episodeProgressPercent * 0.15
+            score
+        }.take(10)
+    }
 
-    val forYou = if (topGenres.isNotEmpty()) {
-        state.vault.filter { m ->
-            m.status == "want" && m.genreList.any { it.lowercase(Locale.US) in topGenres }
-        }.sortedByDescending { it.addedAt }.take(8)
-    } else emptyList()
+    val forYou = remember(state.vault) {
+        val topGenres = state.vault.filter { it.status == "watched" || it.favorite }
+            .flatMap { m -> m.genreList.map { it to if (m.favorite) 2 else 1 } }
+            .groupBy({ it.first }, { it.second })
+            .mapValues { it.value.sum() }
+            .entries.sortedByDescending { it.value }.take(4).map { it.key.lowercase(Locale.US) }
 
-    val watchedCount = state.vault.count { it.status == "watched" }
-    val totalHours = state.vault.filter { it.status == "watched" }.sumOf { it.runtime } / 60
+        if (topGenres.isNotEmpty()) {
+            state.vault.filter { m ->
+                m.status == "want" && m.genreList.any { it.lowercase(Locale.US) in topGenres }
+            }.sortedByDescending { it.addedAt }.take(8)
+        } else emptyList()
+    }
+
+    val spotlightMovie = remember(watchingList, topRated, state.vault) {
+        watchingList.firstOrNull { it.backdrop.isNotBlank() || it.poster.isNotBlank() }
+            ?: topRated.firstOrNull { it.backdrop.isNotBlank() || it.poster.isNotBlank() }
+            ?: state.vault.firstOrNull { it.backdrop.isNotBlank() || it.poster.isNotBlank() }
+    }
+
+    val watchedCount = remember(state.vault) { state.vault.count { it.status == "watched" } }
+    val totalHours = remember(state.vault) { state.vault.filter { it.status == "watched" }.sumOf { it.runtime } / 60 }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(Color.Transparent),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 100.dp),
-        verticalArrangement = Arrangement.spacedBy(22.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 112.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        // Brand Header
+        // Floating Brand Header
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Image(
-                        painter = painterResource(R.drawable.cinevault_logo),
-                        contentDescription = "CineVault Logo",
-                        contentScale = ContentScale.Crop,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(11.dp)
+                ) {
+                    Box(
                         modifier = Modifier
                             .size(44.dp)
                             .clip(RoundedCornerShape(13.dp))
-                            .border(1.dp, p.primary.copy(alpha = 0.48f), RoundedCornerShape(13.dp))
-                    )
+                            .border(1.2.dp, Brush.linearGradient(listOf(p.primary, p.accent)), RoundedCornerShape(13.dp))
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.cinevault_logo),
+                            contentDescription = "CineVault Logo",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
                     Column {
-                        Text("CINEVAULT", color = p.primary, fontWeight = FontWeight.Black, fontSize = 20.sp, letterSpacing = 1.6.sp)
-                        Text(strings.tagline, color = p.textMute, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp)
+                        Text(
+                            text = "CINEVAULT",
+                            style = TextStyle(
+                                brush = Brush.linearGradient(listOf(p.primary, p.accent)),
+                                fontWeight = FontWeight.Black,
+                                fontSize = 21.sp,
+                                letterSpacing = 2.sp
+                            )
+                        )
+                        Text(
+                            strings.tagline.uppercase(Locale.US),
+                            color = p.textMute,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.6.sp
+                        )
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     TmdbStatusPill(state.tmdbStatus, onClick = onRetryTmdb)
                     Box(
                         modifier = Modifier
                             .size(38.dp)
+                            .bounceClick { onOpenAuth() }
                             .clip(CircleShape)
                             .background(p.surface)
-                            .border(1.5.dp, if (state.authUser != null) p.success.copy(alpha = 0.7f) else p.border, CircleShape)
-                            .clickable { onOpenAuth() },
+                            .border(
+                                1.5.dp,
+                                if (state.authUser != null) p.success.copy(alpha = 0.8f) else p.border,
+                                CircleShape
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         val user = state.authUser
@@ -137,7 +187,7 @@ fun DiscoverScreen(
                                 fontSize = 14.sp
                             )
                             if (user.photoUrl.isNotBlank()) {
-                                coil.compose.AsyncImage(
+                                AsyncImage(
                                     model = user.photoUrl,
                                     contentDescription = user.displayName,
                                     contentScale = ContentScale.Crop,
@@ -145,116 +195,74 @@ fun DiscoverScreen(
                                 )
                             }
                         } else {
-                            Icon(Icons.Rounded.CloudOff, contentDescription = "Sync", tint = p.textDim, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.PersonOutline, contentDescription = "Sign In", tint = p.textDim, modifier = Modifier.size(19.dp))
                         }
                     }
                 }
             }
         }
 
-        // Hero Banner Card
+        // Redesigned Cinematic Spotlight Hero
         item {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(
-                        Brush.linearGradient(
-                            listOf(
-                                p.surfaceHigh,
-                                p.surface,
-                                p.accent.copy(alpha = 0.22f)
-                            )
-                        )
-                    )
-                    .border(1.dp, p.primary.copy(alpha = 0.25f), RoundedCornerShape(24.dp))
-                    .padding(20.dp)
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(99.dp))
-                            .background(p.primary.copy(alpha = 0.14f))
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
-                        Text("✨ SMART MOVIE TRACKER", color = p.primary, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
-                    }
-                    Text(
-                        "Track Every\nMovie You Love.",
-                        color = p.text,
-                        fontSize = 28.sp,
-                        fontWeight = FontWeight.Black,
-                        lineHeight = 32.sp
-                    )
-                    Text(
-                        "Search movies & web series, track multi-season episodes, write spoiler-safe reviews, and sync across devices.",
-                        color = p.textDim,
-                        fontSize = 13.sp,
-                        lineHeight = 19.sp
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(
-                            onClick = onGoSearch,
-                            colors = ButtonDefaults.buttonColors(containerColor = p.primary, contentColor = Color(0xFF0A0614)),
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
-                        ) {
-                            Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(strings.search, fontWeight = FontWeight.ExtraBold)
-                        }
-                        OutlinedButton(
-                            onClick = onRandomPick,
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
-                        ) {
-                            Icon(Icons.Rounded.Casino, contentDescription = null, tint = p.primary, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(strings.randomPick, color = p.text, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
+            if (spotlightMovie != null) {
+                SpotlightHeroCard(
+                    movie = spotlightMovie,
+                    isResume = spotlightMovie.status == "watching",
+                    onPrimaryColor = onPrimary,
+                    onOpen = { onOpenMovie(spotlightMovie.id) },
+                    onRandom = onRandomPick,
+                    onSearch = onGoSearch
+                )
+            } else {
+                WelcomeHeroCard(
+                    strings = strings,
+                    onPrimaryColor = onPrimary,
+                    onSearch = onGoSearch,
+                    onRandom = onRandomPick
+                )
             }
         }
 
-        // Website-matched Theme Picker (6 Accent Themes + 4 Special Themes)
+        // Sleek Theme Bar (All 6 Accent + 4 Special Themes)
         item {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(p.surface)
-                    .border(1.dp, p.border, RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(p.cardRadius.coerceAtLeast(10.dp)))
+                    .background(p.surface.copy(alpha = 0.92f))
+                    .border(1.dp, p.border, RoundedCornerShape(p.cardRadius.coerceAtLeast(10.dp)))
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        "THEME",
+                        "THEMES",
                         color = p.textMute,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = 1.6.sp
                     )
-                    AccentTheme.STANDARD.forEach { theme ->
-                        val (c1, c2, _) = accentPair(theme)
-                        val selected = state.settings.accent.equals(theme.key, ignoreCase = true)
-                        Box(
-                            modifier = Modifier
-                                .size(24.dp)
-                                .clip(CircleShape)
-                                .background(Brush.linearGradient(listOf(c1, c2)))
-                                .border(
-                                    if (selected) 2.dp else 1.dp,
-                                    if (selected) p.text else Color.Transparent,
-                                    CircleShape
-                                )
-                                .clickable { onSelectTheme(theme) }
-                        )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        AccentTheme.STANDARD.forEach { theme ->
+                            val (c1, c2, _) = accentPair(theme)
+                            val selected = state.settings.accent.equals(theme.key, ignoreCase = true)
+                            Box(
+                                modifier = Modifier
+                                    .size(if (selected) 26.dp else 22.dp)
+                                    .bounceClick(scaleDown = 0.85f) { onSelectTheme(theme) }
+                                    .clip(CircleShape)
+                                    .background(Brush.linearGradient(listOf(c1, c2)))
+                                    .border(
+                                        if (selected) 2.2.dp else 1.dp,
+                                        if (selected) p.text else Color.Transparent,
+                                        CircleShape
+                                    )
+                            )
+                        }
                     }
                 }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -263,15 +271,11 @@ fun DiscoverScreen(
                         val selected = state.settings.accent.equals(theme.key, ignoreCase = true)
                         Row(
                             modifier = Modifier
+                                .bounceClick { onSelectTheme(theme) }
                                 .clip(RoundedCornerShape(99.dp))
                                 .background(if (selected) p.primary.copy(alpha = 0.16f) else p.surfaceHigh)
-                                .border(
-                                    1.dp,
-                                    if (selected) p.primary else p.border,
-                                    RoundedCornerShape(99.dp)
-                                )
-                                .clickable { onSelectTheme(theme) }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                .border(1.dp, if (selected) p.primary else p.border, RoundedCornerShape(99.dp))
+                                .padding(horizontal = 11.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
@@ -293,13 +297,13 @@ fun DiscoverScreen(
             }
         }
 
-        // Compact Stats Strip
+        // Bento Stats Strip
         item {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MiniStatTile("🎬", state.vault.size.toString(), "Total", Modifier.weight(1f), onGoVault)
-                MiniStatTile("▶️", watchingList.size.toString(), "Active", Modifier.weight(1f), onGoVault)
-                MiniStatTile("✅", watchedCount.toString(), "Watched", Modifier.weight(1f), onGoVault)
-                MiniStatTile("⏱️", "${totalHours}h", "Hours", Modifier.weight(1f), onGoVault)
+                MiniStatTile("🎬", state.vault.size.toString(), "Total", p.primary, Modifier.weight(1f), onGoVault)
+                MiniStatTile("▶️", watchingList.size.toString(), "Active", p.accent, Modifier.weight(1f), onGoVault)
+                MiniStatTile("✅", watchedCount.toString(), "Watched", p.success, Modifier.weight(1f), onGoVault)
+                MiniStatTile("⏱️", "${totalHours}h", "Hours", p.warning, Modifier.weight(1f), onGoVault)
             }
         }
 
@@ -321,13 +325,14 @@ fun DiscoverScreen(
         if (topRated.isNotEmpty()) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SectionHeader(strings.topRated, "Your highest-rated picks")
+                    SectionHeader(strings.topRated, "Your highest-rated cinema")
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         itemsIndexed(topRated, key = { _, m -> "tr-${m.id}" }) { idx, movie ->
                             RankedMiniPosterCard(
                                 movie = movie,
                                 badgeText = "#${idx + 1}",
                                 subtitle = "★ ${if (movie.userRating % 1.0 == 0.0) movie.userRating.toInt() else movie.userRating}/5",
+                                highlightBadge = idx < 3,
                                 onClick = { onOpenMovie(movie.id) }
                             )
                         }
@@ -345,8 +350,9 @@ fun DiscoverScreen(
                         items(forYou, key = { "fy-${it.id}" }) { movie ->
                             RankedMiniPosterCard(
                                 movie = movie,
-                                badgeText = "FOR YOU",
+                                badgeText = "PICK",
                                 subtitle = movie.genreList.firstOrNull() ?: movie.year,
+                                highlightBadge = true,
                                 onClick = { onOpenMovie(movie.id) }
                             )
                         }
@@ -366,6 +372,7 @@ fun DiscoverScreen(
                                 movie = movie,
                                 badgeText = "🔥 ${idx + 1}",
                                 subtitle = if (movie.tmdbRating > 0) "TMDB ${"%.1f".format(movie.tmdbRating)}" else movie.year,
+                                highlightBadge = false,
                                 onClick = { onOpenMovie(movie.id) }
                             )
                         }
@@ -374,7 +381,7 @@ fun DiscoverScreen(
             }
         }
 
-        // Upcoming Releases (Live from TMDB Render proxy)
+        // Upcoming Releases
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionHeader(
@@ -385,7 +392,7 @@ fun DiscoverScreen(
                 )
                 when {
                     state.isLoadingUpcoming -> {
-                        Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.fillMaxWidth().height(130.dp), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator(color = p.primary, modifier = Modifier.size(28.dp))
                         }
                     }
@@ -393,23 +400,25 @@ fun DiscoverScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(RoundedCornerShape(p.cardRadius))
                                 .background(p.surface)
-                                .border(1.dp, p.border, RoundedCornerShape(16.dp))
-                                .padding(18.dp),
+                                .border(1.dp, p.border, RoundedCornerShape(p.cardRadius))
+                                .clickable { onRetryTmdb() }
+                                .padding(20.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                "Tap Load to fetch upcoming releases from TMDB.",
+                                "Tap to load upcoming movies live from TMDB.",
                                 color = p.textDim,
-                                fontSize = 12.sp
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium
                             )
                         }
                     }
                     else -> {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             items(state.upcomingReleases, key = { "up-${it.id}" }) { rel ->
-                                UpcomingCard(rel) { onSearchTitle(rel.title) }
+                                UpcomingCard(rel, onPrimary) { onSearchTitle(rel.title) }
                             }
                         }
                     }
@@ -420,20 +429,228 @@ fun DiscoverScreen(
 }
 
 @Composable
-private fun MiniStatTile(emoji: String, value: String, label: String, modifier: Modifier, onClick: () -> Unit) {
+private fun SpotlightHeroCard(
+    movie: MovieItem,
+    isResume: Boolean,
+    onPrimaryColor: Color,
+    onOpen: () -> Unit,
+    onRandom: () -> Unit,
+    onSearch: () -> Unit
+) {
+    val p = LocalCinePalette.current
+    val bgUrl = movie.backdrop.ifBlank { movie.poster }
+    val heroShape = RoundedCornerShape(p.cardRadius.coerceAtLeast(14.dp).coerceAtMost(24.dp))
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(226.dp)
+            .bounceClick(scaleDown = 0.985f) { onOpen() }
+            .clip(heroShape)
+            .background(p.surface)
+            .border(1.dp, p.primary.copy(alpha = 0.32f), heroShape)
+    ) {
+        if (bgUrl.isNotBlank()) {
+            AsyncImage(
+                model = bgUrl,
+                contentDescription = movie.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().alpha(0.68f)
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.Black.copy(alpha = 0.15f),
+                            p.bg.copy(alpha = 0.72f),
+                            p.bg.copy(alpha = 0.96f)
+                        )
+                    )
+                )
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(14.dp)
+                .clip(RoundedCornerShape(99.dp))
+                .background(p.primary.copy(alpha = 0.92f))
+                .padding(horizontal = 10.dp, vertical = 4.dp)
+        ) {
+            Text(
+                if (isResume) "▶ RESUME WATCHING" else "✨ VAULT SPOTLIGHT",
+                color = onPrimaryColor,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 1.sp
+            )
+        }
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                movie.title,
+                color = Color.White,
+                fontSize = 23.sp,
+                fontWeight = FontWeight.Black,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                lineHeight = 26.sp
+            )
+            Text(
+                buildString {
+                    append(movie.year)
+                    if (movie.tmdbRating > 0) append("  •  ★ ${"%.1f".format(movie.tmdbRating)}")
+                    movie.genreList.firstOrNull()?.let { append("  •  $it") }
+                    if (movie.isSeries && movie.effectiveTotalEpisodes > 0) {
+                        append("  •  ${movie.watchedEpisodesCount}/${movie.effectiveTotalEpisodes} ep")
+                    }
+                },
+                color = Color.White.copy(alpha = 0.8f),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Button(
+                    onClick = onOpen,
+                    colors = ButtonDefaults.buttonColors(containerColor = p.primary, contentColor = onPrimaryColor),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    modifier = Modifier.height(38.dp)
+                ) {
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (isResume) "Continue" else "Open", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                }
+                IconButton(
+                    onClick = onRandom,
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color.White.copy(alpha = 0.14f))
+                        .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(12.dp))
+                ) {
+                    Icon(Icons.Rounded.Casino, contentDescription = "Random", tint = Color.White, modifier = Modifier.size(18.dp))
+                }
+                IconButton(
+                    onClick = onSearch,
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color.White.copy(alpha = 0.14f))
+                        .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(12.dp))
+                ) {
+                    Icon(Icons.Rounded.Search, contentDescription = "Search", tint = Color.White, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WelcomeHeroCard(
+    strings: CvStrings,
+    onPrimaryColor: Color,
+    onSearch: () -> Unit,
+    onRandom: () -> Unit
+) {
+    val p = LocalCinePalette.current
+    val heroShape = RoundedCornerShape(p.cardRadius.coerceAtLeast(14.dp).coerceAtMost(24.dp))
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(heroShape)
+            .background(
+                Brush.linearGradient(
+                    listOf(p.surfaceHigh, p.surface, p.accent.copy(alpha = 0.22f))
+                )
+            )
+            .border(1.dp, p.primary.copy(alpha = 0.3f), heroShape)
+            .padding(22.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(99.dp))
+                    .background(p.primary.copy(alpha = 0.15f))
+                    .border(1.dp, p.primary.copy(alpha = 0.35f), RoundedCornerShape(99.dp))
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    "✨ SMART MOVIE TRACKER",
+                    color = p.primary,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 1.sp
+                )
+            }
+            Text(
+                "Track Every\nMovie You Love.",
+                color = p.text,
+                fontSize = 29.sp,
+                fontWeight = FontWeight.Black,
+                lineHeight = 33.sp
+            )
+            Text(
+                "Search movies & web series, track every episode, sync with the web, and personalize your cinema universe.",
+                color = p.textDim,
+                fontSize = 13.sp,
+                lineHeight = 19.sp
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(
+                    onClick = onSearch,
+                    colors = ButtonDefaults.buttonColors(containerColor = p.primary, contentColor = onPrimaryColor),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(strings.search, fontWeight = FontWeight.ExtraBold)
+                }
+                OutlinedButton(
+                    onClick = onRandom,
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                ) {
+                    Icon(Icons.Rounded.Casino, contentDescription = null, tint = p.primary, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(strings.randomPick, color = p.text, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniStatTile(
+    emoji: String,
+    value: String,
+    label: String,
+    accentColor: Color,
+    modifier: Modifier,
+    onClick: () -> Unit
+) {
     val p = LocalCinePalette.current
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .bounceClick(scaleDown = 0.94f) { onClick() }
+            .clip(RoundedCornerShape(p.cardRadius.coerceAtLeast(8.dp)))
             .background(p.surface)
-            .border(1.dp, p.border, RoundedCornerShape(16.dp))
-            .clickable { onClick() }
-            .padding(vertical = 12.dp, horizontal = 8.dp),
+            .border(1.dp, accentColor.copy(alpha = 0.22f), RoundedCornerShape(p.cardRadius.coerceAtLeast(8.dp)))
+            .padding(vertical = 12.dp, horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        Text(emoji, fontSize = 15.sp)
-        Text(value, color = p.primary, fontWeight = FontWeight.Black, fontSize = 18.sp)
+        Text(emoji, fontSize = 14.sp)
+        Text(value, color = accentColor, fontWeight = FontWeight.Black, fontSize = 19.sp)
         Text(label, color = p.textMute, fontSize = 10.sp, fontWeight = FontWeight.Bold)
     }
 }
@@ -442,25 +659,36 @@ private fun MiniStatTile(emoji: String, value: String, label: String, modifier: 
 private fun ContinueWatchingCard(movie: MovieItem, onClick: () -> Unit) {
     val p = LocalCinePalette.current
     val pct = if (movie.isSeries) movie.episodeProgressPercent else 50
+    val accent = genreTint(movie.genre)
     Row(
         modifier = Modifier
-            .width(240.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .width(248.dp)
+            .bounceClick { onClick() }
+            .clip(RoundedCornerShape(p.cardRadius.coerceAtLeast(8.dp)))
             .background(p.surface)
-            .border(1.dp, p.border, RoundedCornerShape(18.dp))
-            .clickable { onClick() }
+            .border(1.dp, if (p.theme.isSpecial) p.border else accent.copy(alpha = 0.26f), RoundedCornerShape(p.cardRadius.coerceAtLeast(8.dp)))
             .padding(10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        PosterArtwork(
-            posterUrl = movie.poster,
-            title = movie.title,
+        Box(
             modifier = Modifier
                 .width(66.dp)
                 .height(96.dp)
-                .clip(RoundedCornerShape(12.dp))
-        )
+                .clip(RoundedCornerShape((p.cardRadius - 4.dp).coerceAtLeast(4.dp)))
+        ) {
+            PosterArtwork(posterUrl = movie.poster, title = movie.title, modifier = Modifier.fillMaxSize())
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.65f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = p.primary, modifier = Modifier.size(18.dp))
+            }
+        }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(movie.title, color = p.text, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
@@ -479,20 +707,27 @@ private fun ContinueWatchingCard(movie: MovieItem, onClick: () -> Unit) {
 }
 
 @Composable
-private fun RankedMiniPosterCard(movie: MovieItem, badgeText: String, subtitle: String, onClick: () -> Unit) {
+private fun RankedMiniPosterCard(
+    movie: MovieItem,
+    badgeText: String,
+    subtitle: String,
+    highlightBadge: Boolean,
+    onClick: () -> Unit
+) {
     val p = LocalCinePalette.current
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
     Column(
         modifier = Modifier
-            .width(126.dp)
-            .clickable { onClick() },
+            .width(128.dp)
+            .bounceClick { onClick() },
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .clip(RoundedCornerShape(14.dp))
-                .border(1.dp, p.border, RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(p.cardRadius))
+                .border(1.dp, p.border, RoundedCornerShape(p.cardRadius))
         ) {
             PosterArtwork(posterUrl = movie.poster, title = movie.title, modifier = Modifier.fillMaxSize())
             Box(
@@ -500,10 +735,15 @@ private fun RankedMiniPosterCard(movie: MovieItem, badgeText: String, subtitle: 
                     .align(Alignment.TopStart)
                     .padding(7.dp)
                     .clip(RoundedCornerShape(6.dp))
-                    .background(Color.Black.copy(alpha = 0.78f))
+                    .background(if (highlightBadge) p.primary else Color.Black.copy(alpha = 0.78f))
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             ) {
-                Text(badgeText, color = p.primary, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                Text(
+                    badgeText,
+                    color = if (highlightBadge) onPrimary else p.primary,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Black
+                )
             }
         }
         Text(movie.title, color = p.text, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -512,26 +752,35 @@ private fun RankedMiniPosterCard(movie: MovieItem, badgeText: String, subtitle: 
 }
 
 @Composable
-private fun UpcomingCard(rel: UpcomingRelease, onClick: () -> Unit) {
+private fun UpcomingCard(rel: UpcomingRelease, onPrimaryColor: Color, onClick: () -> Unit) {
     val p = LocalCinePalette.current
-    val daysText = runCatching {
-        val dt = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(rel.releaseDate)
-        val diff = ((dt?.time ?: 0L) - Date().time) / 86_400_000L
-        if (diff > 0) "${diff}d left" else rel.releaseDate
-    }.getOrDefault(rel.releaseDate)
+    val daysText = remember(rel.releaseDate) {
+        runCatching {
+            val dt = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(rel.releaseDate) ?: return@runCatching rel.releaseDate
+            val todayCal = Calendar.getInstance().apply {
+                set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            }
+            val diffDays = ((dt.time - todayCal.timeInMillis) / 86_400_000L).toInt()
+            when {
+                diffDays > 0 -> "${diffDays}d left"
+                diffDays == 0 -> "Today"
+                else -> "Out now"
+            }
+        }.getOrDefault(rel.releaseDate)
+    }
 
     Column(
         modifier = Modifier
-            .width(126.dp)
-            .clickable { onClick() },
+            .width(128.dp)
+            .bounceClick { onClick() },
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .clip(RoundedCornerShape(14.dp))
-                .border(1.dp, p.border, RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(p.cardRadius))
+                .border(1.dp, p.border, RoundedCornerShape(p.cardRadius))
         ) {
             PosterArtwork(posterUrl = rel.poster, title = rel.title, modifier = Modifier.fillMaxSize())
             Box(
@@ -542,7 +791,7 @@ private fun UpcomingCard(rel: UpcomingRelease, onClick: () -> Unit) {
                     .background(p.primary)
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             ) {
-                Text(daysText, color = Color(0xFF0A0614), fontSize = 9.sp, fontWeight = FontWeight.Black)
+                Text(daysText, color = onPrimaryColor, fontSize = 9.sp, fontWeight = FontWeight.Black)
             }
         }
         Text(rel.title, color = p.text, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)

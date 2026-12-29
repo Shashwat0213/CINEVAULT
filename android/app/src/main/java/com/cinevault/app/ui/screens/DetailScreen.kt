@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.core.content.ContextCompat
@@ -204,7 +205,7 @@ fun DetailScreen(
                         tint = if (movie.favorite) Color(0xFFFF4D6D) else p.text,
                         modifier = Modifier.weight(1f)
                     ) { haptic(); vm.toggleFavorite(movie.id) }
-                    ActionPill("List", Icons.Rounded.PlaylistAdd, p.primary, Modifier.weight(1f)) { haptic(); showCollectionSheet = true }
+                    ActionPill("List", Icons.AutoMirrored.Rounded.PlaylistAdd, p.primary, Modifier.weight(1f)) { haptic(); showCollectionSheet = true }
                     ActionPill("Remind", Icons.Rounded.NotificationsActive, p.accent, Modifier.weight(1f)) {
                         haptic()
                         val needsPerm = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&

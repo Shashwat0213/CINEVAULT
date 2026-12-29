@@ -3,11 +3,14 @@ package com.cinevault.app.ui.components
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -82,19 +85,54 @@ fun genreTint(genre: String): Color {
 }
 
 @Composable
+fun Modifier.bounceClick(
+    enabled: Boolean = true,
+    scaleDown: Float = 0.96f,
+    onClick: () -> Unit
+): Modifier {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled) scaleDown else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+        label = "bounceScale"
+    )
+    return this
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+        .clickable(
+            enabled = enabled,
+            interactionSource = interactionSource,
+            indication = null,
+            onClick = onClick
+        )
+}
+
+@Composable
 fun TmdbStatusPill(status: TmdbStatus, onClick: (() -> Unit)? = null) {
     val p = LocalCinePalette.current
     val (label, color) = when (status) {
         TmdbStatus.ONLINE -> "TMDB Live" to p.success
         TmdbStatus.WAKING -> "Waking…" to p.primary
         TmdbStatus.OFFLINE -> "Fallback" to p.warning
-        TmdbStatus.UNKNOWN -> "Connecting" to p.textDim
+        TmdbStatus.UNKNOWN -> "Syncing…" to p.textDim
     }
+    val pulse = if (status == TmdbStatus.ONLINE || status == TmdbStatus.WAKING) {
+        val transition = rememberInfiniteTransition(label = "tmdbPulse")
+        transition.animateFloat(
+            initialValue = 0.45f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+            label = "dotAlpha"
+        ).value
+    } else 1f
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(99.dp))
             .background(color.copy(alpha = 0.14f))
-            .border(1.dp, color.copy(alpha = 0.4f), RoundedCornerShape(99.dp))
+            .border(1.dp, color.copy(alpha = 0.42f), RoundedCornerShape(99.dp))
             .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
             .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -104,9 +142,9 @@ fun TmdbStatusPill(status: TmdbStatus, onClick: (() -> Unit)? = null) {
             modifier = Modifier
                 .size(7.dp)
                 .clip(CircleShape)
-                .background(color)
+                .background(color.copy(alpha = pulse))
         )
-        Text(label, color = color, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = color, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
     }
 }
 
@@ -155,10 +193,10 @@ fun MoviePosterCard(
     val accent = genreTint(movie.genre)
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .bounceClick { onClick() }
+            .clip(RoundedCornerShape(p.cardRadius))
             .background(p.surface)
-            .border(1.dp, accent.copy(alpha = 0.28f), RoundedCornerShape(16.dp))
-            .clickable { onClick() }
+            .border(1.dp, if (p.theme.isSpecial) p.border else accent.copy(alpha = 0.28f), RoundedCornerShape(p.cardRadius))
     ) {
         Box(
             modifier = Modifier

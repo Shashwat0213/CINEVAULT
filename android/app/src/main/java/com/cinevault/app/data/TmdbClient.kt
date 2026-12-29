@@ -3,6 +3,8 @@ package com.cinevault.app.data
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.OkHttpClient
@@ -101,7 +103,7 @@ class TmdbClient {
                     putCache(url, text)
                     text
                 }
-            } ?: return@runCatching null
+            }
 
             val root = JsonParser.parseString(body).asJsonObject
             val arr = root.getAsJsonArray("results") ?: return@runCatching emptyList()
@@ -182,9 +184,13 @@ class TmdbClient {
     suspend fun fetchDetails(tmdbId: Int, isTv: Boolean): TmdbDetailsExtra? = withContext(Dispatchers.IO) {
         val mediaType = if (isTv) "tv" else "movie"
         val base = "${CineVaultConfig.TMDB_API_URL}/$mediaType/$tmdbId"
-        val detailsJson = fetchJsonObject(base) ?: return@withContext null
-        val creditsJson = fetchJsonObject("$base/credits")
-        val videosJson = fetchJsonObject("$base/videos")
+        val (detailsJson, creditsJson, videosJson) = coroutineScope {
+            val d = async { fetchJsonObject(base) }
+            val c = async { fetchJsonObject("$base/credits") }
+            val v = async { fetchJsonObject("$base/videos") }
+            Triple(d.await(), c.await(), v.await())
+        }
+        if (detailsJson == null) return@withContext null
 
         var trailerUrl = ""
         videosJson?.getAsJsonArray("results")?.let { vids ->

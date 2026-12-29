@@ -70,12 +70,11 @@ jobs:
           > **Note:** This APK is signed with a debug certificate for direct sideload installation (Android may prompt you to allow "Install unknown apps" from your browser or file manager).
 
           ### ✨ Highlights
-          - **High Refresh Rate (90Hz / 120Hz):** Auto-selects the highest supported display refresh rate with a toggle in Settings
-          - **All 10 Website Themes:** All 6 Accent Themes (*Cinema Gold, Midnight Blue, Royal Purple, Emerald, Classic Red, Rose Pink*) + all 4 Special Themes (*Neo Tokyo, Editorial Paper, Retro VHS, Deep Emerald*) with authentic colors, radial glows, and card corner styles — available on both **Discover** and **Settings**
-          - **Fixed Firebase Cloud Sync (Web ↔ App Parity):** Uses Firestore `:commit` merge with `updateMask` and `REQUEST_TIME` server timestamps, parses `timestampValue`, URL-encodes refresh tokens, protects non-empty local vaults from empty cloud wipes (on both Android & Web), and flushes pending edits on app background
-          - **Continue with Google (Firebase Auth)** matching the website gateway modal, with Google profile photo avatar
-          - **Native Android Features:** Post Notifications toggle (Achievements, Updates & Reminders), Daily 8:30 PM Movie Reminder, Keep Screen On toggle, Clear Image Cache, live offline banner, haptic feedback, pinch-to-zoom poster viewer, and home-screen quick shortcuts (`Search`, `Random Pick`, `My Vault`)
-          - **In-App Updates:** Checks GitHub Releases automatically + manual **Check for Updates**, live download progress bar, and direct APK installer launch
+          - **Complete UI Redesign:** Floating glassmorphic pill bottom navigation dock, **Spotlight Hero** with real movie backdrops, pulsing `TMDB Live` status pill, bento stat tiles, sleek pill filters, and smooth **Crossfade** view switcher (`GRID` / `LIST` / `WALL`)
+          - **Ultra-Smooth Feel:** Spring **`bounceClick`** press physics across cards & buttons, **90Hz / 120Hz High Refresh Rate** auto-selection, and automatic light/dark status & nav bar icon contrast
+          - **All 10 Website Themes:** 6 Accent Themes + 4 Special Themes (*Neo Tokyo, Editorial Paper, Retro VHS, Deep Emerald*) with authentic card radii, ambient glows, and high-contrast `onPrimary` button colors
+          - **Bug Fixes & Speedups:** Parallelized TMDB `fetchDetails` (**3× faster** adding), inline `+ Add` loading spinner with double-tap race guard, midnight-safe upcoming countdowns, fixed Firebase Cloud Sync parity, and zero Kotlin deprecation warnings
+          - **Firebase Auth & Native Features:** **Continue with Google**, profile photo avatars, In-App GitHub Releases updater, Push Notifications (Achievements, Updates, Daily 8:30 PM Reminder), Keep Screen On, Clear Image Cache, pinch-to-zoom poster viewer, offline banner, haptics, and home-screen quick shortcuts
           EOF
           )
           if gh release view "$TAG" > /dev/null 2>&1; then

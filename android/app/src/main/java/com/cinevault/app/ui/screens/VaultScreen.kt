@@ -1,5 +1,7 @@
 package com.cinevault.app.ui.screens
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,12 +14,14 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -29,6 +33,8 @@ import com.cinevault.app.data.VaultViewMode
 import com.cinevault.app.ui.components.EmptyStateCard
 import com.cinevault.app.ui.components.MoviePosterCard
 import com.cinevault.app.ui.components.PosterArtwork
+import com.cinevault.app.ui.components.bounceClick
+import com.cinevault.app.ui.components.genreTint
 import com.cinevault.app.ui.theme.CvStrings
 import com.cinevault.app.ui.theme.LocalCinePalette
 import com.cinevault.app.viewmodel.VaultUiState
@@ -49,6 +55,7 @@ fun VaultScreen(
     onOpenManualAdd: () -> Unit
 ) {
     val p = LocalCinePalette.current
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
     val items = state.filteredVault
     val watchedCount = state.vault.count { it.status == "watched" }
     val totalCount = state.vault.size
@@ -79,13 +86,25 @@ fun VaultScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column {
-                Text(strings.vault, color = p.text, fontSize = 24.sp, fontWeight = FontWeight.Black)
-                Text("${items.size} of $totalCount shown", color = p.textMute, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text(strings.vault, color = p.text, fontSize = 26.sp, fontWeight = FontWeight.Black)
+                Text(
+                    "${items.size} of $totalCount shown • ${state.sortOption.label}",
+                    color = p.textMute,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box {
-                    IconButton(onClick = { showSortMenu = true }) {
-                        Icon(Icons.Rounded.Sort, contentDescription = "Sort", tint = p.primary)
+                    IconButton(
+                        onClick = { showSortMenu = true },
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(p.surface)
+                            .border(1.dp, p.border, RoundedCornerShape(11.dp))
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = "Sort", tint = p.primary, modifier = Modifier.size(20.dp))
                     }
                     DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
                         SortOption.entries.forEach { opt ->
@@ -104,14 +123,21 @@ fun VaultScreen(
                         }
                     }
                 }
-                IconButton(onClick = {
-                    val next = when (state.viewMode) {
-                        VaultViewMode.GRID -> VaultViewMode.LIST
-                        VaultViewMode.LIST -> VaultViewMode.WALL
-                        VaultViewMode.WALL -> VaultViewMode.GRID
-                    }
-                    onSetViewMode(next)
-                }) {
+                IconButton(
+                    onClick = {
+                        val next = when (state.viewMode) {
+                            VaultViewMode.GRID -> VaultViewMode.LIST
+                            VaultViewMode.LIST -> VaultViewMode.WALL
+                            VaultViewMode.WALL -> VaultViewMode.GRID
+                        }
+                        onSetViewMode(next)
+                    },
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(p.surface)
+                        .border(1.dp, p.border, RoundedCornerShape(11.dp))
+                ) {
                     Icon(
                         imageVector = when (state.viewMode) {
                             VaultViewMode.GRID -> Icons.Rounded.GridView
@@ -119,35 +145,57 @@ fun VaultScreen(
                             VaultViewMode.WALL -> Icons.Rounded.ViewComfy
                         },
                         contentDescription = "Toggle View",
-                        tint = p.textDim
+                        tint = p.textDim,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
-                IconButton(onClick = onOpenManualAdd) {
-                    Icon(Icons.Rounded.AddCircle, contentDescription = strings.addManually, tint = p.primary)
+                IconButton(
+                    onClick = onOpenManualAdd,
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(p.primary)
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = strings.addManually, tint = onPrimary, modifier = Modifier.size(21.dp))
                 }
             }
         }
 
-        // Progress Card
+        Spacer(Modifier.height(12.dp))
+
+        // Gradient Watch Progress Card
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(p.surface)
-                .border(1.dp, p.border, RoundedCornerShape(14.dp))
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+                .clip(RoundedCornerShape(p.cardRadius.coerceAtLeast(10.dp)))
+                .background(Brush.linearGradient(listOf(p.surfaceHigh, p.surface)))
+                .border(1.dp, p.border, RoundedCornerShape(p.cardRadius.coerceAtLeast(10.dp)))
+                .padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text("🎯 ${strings.watchProgress}", color = p.textDim, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Text("$watchedCount / $totalCount ($progressPct%)", color = p.primary, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                Text("$watchedCount / $totalCount • $progressPct%", color = p.primary, fontSize = 11.sp, fontWeight = FontWeight.Black)
             }
-            LinearProgressIndicator(
-                progress = { progressPct / 100f },
-                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(99.dp)),
-                color = p.primary,
-                trackColor = p.surfaceHigh
-            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(7.dp)
+                    .clip(RoundedCornerShape(99.dp))
+                    .background(p.surfaceHigh)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth((progressPct / 100f).coerceIn(0f, 1f))
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(99.dp))
+                        .background(Brush.horizontalGradient(listOf(p.primary, p.accent)))
+                )
+            }
         }
 
         Spacer(Modifier.height(10.dp))
@@ -166,56 +214,79 @@ fun VaultScreen(
                 }
             },
             singleLine = true,
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(p.cardRadius.coerceAtLeast(10.dp)),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = p.surface,
-                unfocusedContainerColor = p.surface,
+                unfocusedContainerColor = p.surface.copy(alpha = 0.92f),
                 focusedBorderColor = p.primary,
                 unfocusedBorderColor = p.border
             ),
             modifier = Modifier.fillMaxWidth()
         )
 
-        Spacer(Modifier.height(8.dp))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Spacer(Modifier.height(9.dp))
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             items(filterOptions) { (key, label) ->
-                FilterChip(
-                    selected = state.vaultFilter == key,
-                    onClick = { onSetFilter(key) },
-                    label = { Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
-                )
+                val active = state.vaultFilter == key
+                Box(
+                    modifier = Modifier
+                        .bounceClick { onSetFilter(key) }
+                        .clip(RoundedCornerShape(99.dp))
+                        .background(if (active) p.primary else p.surface)
+                        .border(1.dp, if (active) Color.Transparent else p.border, RoundedCornerShape(99.dp))
+                        .padding(horizontal = 13.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        label,
+                        color = if (active) onPrimary else p.textDim,
+                        fontSize = 11.sp,
+                        fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold
+                    )
+                }
             }
         }
 
         // Genre pills when available
         if (state.allGenres.size >= 2) {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 2.dp)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 7.dp)) {
                 item {
-                    FilterChip(
-                        selected = state.vaultGenreFilter.isEmpty(),
-                        onClick = { onSetGenre("") },
-                        label = { Text("All Genres", fontSize = 10.sp) }
-                    )
+                    val active = state.vaultGenreFilter.isEmpty()
+                    Box(
+                        modifier = Modifier
+                            .clickable { onSetGenre("") }
+                            .clip(RoundedCornerShape(99.dp))
+                            .background(if (active) p.accent.copy(alpha = 0.2f) else Color.Transparent)
+                            .border(1.dp, if (active) p.accent else p.border, RoundedCornerShape(99.dp))
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text("All Genres", color = if (active) p.accent else p.textMute, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
                 items(state.allGenres.take(12)) { (genre, count) ->
-                    FilterChip(
-                        selected = state.vaultGenreFilter.equals(genre, ignoreCase = true),
-                        onClick = { onSetGenre(if (state.vaultGenreFilter == genre) "" else genre) },
-                        label = { Text("$genre ($count)", fontSize = 10.sp) }
-                    )
+                    val active = state.vaultGenreFilter.equals(genre, ignoreCase = true)
+                    Box(
+                        modifier = Modifier
+                            .clickable { onSetGenre(if (active) "" else genre) }
+                            .clip(RoundedCornerShape(99.dp))
+                            .background(if (active) p.accent.copy(alpha = 0.2f) else Color.Transparent)
+                            .border(1.dp, if (active) p.accent else p.border, RoundedCornerShape(99.dp))
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text("$genre ($count)", color = if (active) p.accent else p.textMute, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         }
 
         // Active Collection Banner
         state.collectionFilter?.let { cf ->
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(p.cardRadius.coerceAtLeast(10.dp)))
                     .background(p.primary.copy(alpha = 0.14f))
-                    .border(1.dp, p.primary.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                    .border(1.dp, p.primary.copy(alpha = 0.45f), RoundedCornerShape(p.cardRadius.coerceAtLeast(10.dp)))
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -244,50 +315,57 @@ fun VaultScreen(
                 )
             }
         } else {
-            when (state.viewMode) {
-                VaultViewMode.GRID -> {
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(2),
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(bottom = 104.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(items, key = { it.id }) { movie ->
-                            MoviePosterCard(
-                                movie = movie,
-                                onClick = { onOpenMovie(movie.id) },
-                                onToggleFav = { onToggleFav(movie.id) }
-                            )
+            Crossfade(
+                targetState = state.viewMode,
+                animationSpec = tween(220),
+                modifier = Modifier.weight(1f),
+                label = "vaultViewMode"
+            ) { mode ->
+                when (mode) {
+                    VaultViewMode.GRID -> {
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(2),
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(bottom = 112.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(items, key = { it.id }) { movie ->
+                                MoviePosterCard(
+                                    movie = movie,
+                                    onClick = { onOpenMovie(movie.id) },
+                                    onToggleFav = { onToggleFav(movie.id) }
+                                )
+                            }
                         }
                     }
-                }
-                VaultViewMode.WALL -> {
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(3),
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(bottom = 104.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(items, key = { it.id }) { movie ->
-                            MoviePosterCard(
-                                movie = movie,
-                                compactWall = true,
-                                onClick = { onOpenMovie(movie.id) },
-                                onToggleFav = { onToggleFav(movie.id) }
-                            )
+                    VaultViewMode.WALL -> {
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(3),
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(bottom = 112.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(items, key = { it.id }) { movie ->
+                                MoviePosterCard(
+                                    movie = movie,
+                                    compactWall = true,
+                                    onClick = { onOpenMovie(movie.id) },
+                                    onToggleFav = { onToggleFav(movie.id) }
+                                )
+                            }
                         }
                     }
-                }
-                VaultViewMode.LIST -> {
-                    LazyColumn(
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(bottom = 104.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        items(items, key = { it.id }) { movie ->
-                            VaultListRow(movie = movie, onClick = { onOpenMovie(movie.id) }, onToggleFav = { onToggleFav(movie.id) })
+                    VaultViewMode.LIST -> {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(bottom = 112.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            items(items, key = { it.id }) { movie ->
+                                VaultListRow(movie = movie, onClick = { onOpenMovie(movie.id) }, onToggleFav = { onToggleFav(movie.id) })
+                            }
                         }
                     }
                 }
@@ -299,21 +377,32 @@ fun VaultScreen(
 @Composable
 private fun VaultListRow(movie: MovieItem, onClick: () -> Unit, onToggleFav: () -> Unit) {
     val p = LocalCinePalette.current
+    val accent = genreTint(movie.genre)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .bounceClick { onClick() }
+            .clip(RoundedCornerShape(p.cardRadius))
             .background(p.surface)
-            .border(1.dp, p.border, RoundedCornerShape(14.dp))
-            .clickable { onClick() }
+            .border(1.dp, p.border, RoundedCornerShape(p.cardRadius))
             .padding(10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        Box(
+            modifier = Modifier
+                .width(3.dp)
+                .height(60.dp)
+                .clip(RoundedCornerShape(99.dp))
+                .background(accent.copy(alpha = 0.85f))
+        )
         PosterArtwork(
             posterUrl = movie.poster,
             title = movie.title,
-            modifier = Modifier.width(52.dp).height(76.dp).clip(RoundedCornerShape(10.dp))
+            modifier = Modifier
+                .width(52.dp)
+                .height(76.dp)
+                .clip(RoundedCornerShape((p.cardRadius - 4.dp).coerceAtLeast(4.dp)))
         )
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(movie.title, color = p.text, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

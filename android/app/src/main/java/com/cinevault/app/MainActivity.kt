@@ -12,6 +12,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.browser.customtabs.CustomTabColorSchemeParams
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -29,13 +30,17 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -51,6 +56,7 @@ import com.cinevault.app.data.AccentTheme
 import com.cinevault.app.data.ImportSummary
 import com.cinevault.app.ui.components.CinemaBackdrop
 import com.cinevault.app.ui.components.MovieFormDialog
+import com.cinevault.app.ui.components.bounceClick
 import com.cinevault.app.ui.components.rememberCineHaptics
 import com.cinevault.app.ui.components.safeOpenUrl
 import com.cinevault.app.ui.screens.*
@@ -279,6 +285,14 @@ private fun CineVaultApp(
         }
 
         Box(modifier = Modifier.fillMaxSize()) {
+            val view = LocalView.current
+            LaunchedEffect(p.isDark) {
+                val window = (view.context as? ComponentActivity)?.window ?: return@LaunchedEffect
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = !p.isDark
+                controller.isAppearanceLightNavigationBars = !p.isDark
+            }
+
             // Website-matched ambient cinema radial-gradient background
             CinemaBackdrop()
 
@@ -300,49 +314,64 @@ private fun CineVaultApp(
                 },
                 bottomBar = {
                     if (showBottomBar) {
-                        Surface(
-                            color = p.bgElevated.copy(alpha = 0.94f),
-                            tonalElevation = 8.dp,
+                        val onPrimary = MaterialTheme.colorScheme.onPrimary
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .border(width = 0.5.dp, color = p.border)
+                                .navigationBarsPadding()
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center
                         ) {
-                            NavigationBar(
-                                containerColor = Color.Transparent,
-                                tonalElevation = 0.dp,
-                                modifier = Modifier.navigationBarsPadding()
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .shadow(18.dp, RoundedCornerShape(26.dp), ambientColor = p.primary.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.55f))
+                                    .clip(RoundedCornerShape(26.dp))
+                                    .background(p.bgElevated.copy(alpha = if (p.isDark) 0.94f else 0.97f))
+                                    .border(1.dp, p.border, RoundedCornerShape(26.dp))
+                                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 tabs.forEach { tab ->
                                     val selected = currentRoute == tab.route
-                                    NavigationBarItem(
-                                        selected = selected,
-                                        onClick = {
-                                            haptic()
-                                            navigateTab(tab.route)
-                                        },
-                                        icon = {
-                                            Icon(
-                                                tab.icon,
-                                                contentDescription = tab.label,
-                                                modifier = Modifier.size(22.dp)
-                                            )
-                                        },
-                                        label = {
-                                            Text(
-                                                tab.label,
-                                                fontSize = 10.sp,
-                                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
-                                                maxLines = 1
-                                            )
-                                        },
-                                        colors = NavigationBarItemDefaults.colors(
-                                            selectedIconColor = Color(0xFF0A0614),
-                                            selectedTextColor = p.primary,
-                                            indicatorColor = p.primary,
-                                            unselectedIconColor = p.textDim,
-                                            unselectedTextColor = p.textMute
-                                        )
+                                    val pillBg by animateColorAsState(
+                                        targetValue = if (selected) p.primary else Color.Transparent,
+                                        animationSpec = tween(220),
+                                        label = "navPillBg"
                                     )
+                                    val iconTint by animateColorAsState(
+                                        targetValue = if (selected) onPrimary else p.textDim,
+                                        animationSpec = tween(220),
+                                        label = "navIconTint"
+                                    )
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .bounceClick(scaleDown = 0.92f) {
+                                                haptic()
+                                                navigateTab(tab.route)
+                                            }
+                                            .clip(RoundedCornerShape(20.dp))
+                                            .background(pillBg)
+                                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Icon(
+                                            tab.icon,
+                                            contentDescription = tab.label,
+                                            tint = iconTint,
+                                            modifier = Modifier.size(21.dp)
+                                        )
+                                        Text(
+                                            tab.label,
+                                            color = iconTint,
+                                            fontSize = 10.sp,
+                                            fontWeight = if (selected) FontWeight.Black else FontWeight.SemiBold,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -352,7 +381,7 @@ private fun CineVaultApp(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(innerPadding)
+                        .padding(top = innerPadding.calculateTopPadding())
                 ) {
                     // Live Offline Banner (just like the website)
                     AnimatedVisibility(

@@ -284,6 +284,7 @@ class FirebaseSyncClient {
                 val fields = root.getAsJsonObject("fields") ?: return@withContext Result.success(null)
                 val plain = fieldsToJsonObject(fields)
 
+                @Suppress("USELESS_ELVIS")
                 val movies = plain.get("movies")?.takeIf { it.isJsonArray }?.let {
                     gson.fromJson(it, Array<MovieItem>::class.java)?.toList()
                 }.orEmpty().map { m ->

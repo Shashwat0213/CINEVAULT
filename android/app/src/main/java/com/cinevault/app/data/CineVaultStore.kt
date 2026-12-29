@@ -71,6 +71,7 @@ class CineVaultStore(context: Context) {
                 val type = if (item.isSeries) "series" else "movie"
                 val status = MovieStatus.fromKey(item.status).key
                 val rating = item.userRating.coerceIn(0.0, 5.0)
+                @Suppress("USELESS_ELVIS")
                 validMovies.add(
                     item.copy(
                         id = id,
