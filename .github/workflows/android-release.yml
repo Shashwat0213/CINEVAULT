@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v1.0.0)'
+        description: 'Release tag (e.g. v2.0.0)'
         required: true
-        default: 'v1.0.0'
+        default: 'v2.0.0'
 
 permissions:
   contents: write
@@ -38,9 +38,9 @@ jobs:
         with:
           gradle-version: '8.8'
 
-      - name: Build Debug APK
+      - name: Build Optimized AOT Release APK
         working-directory: android
-        run: gradle :app:assembleDebug --no-daemon
+        run: gradle :app:assembleRelease --no-daemon
 
       - name: Prepare Release APK
         id: prep
@@ -50,8 +50,8 @@ jobs:
           else
             TAG="${GITHUB_REF_NAME}"
           fi
-          APK_NAME="CineVault-${TAG}-debug.apk"
-          cp "android/app/build/outputs/apk/debug/app-debug.apk" "${APK_NAME}"
+          APK_NAME="CineVault-${TAG}.apk"
+          cp "android/app/build/outputs/apk/release/app-release.apk" "${APK_NAME}"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "apk=${APK_NAME}" >> "$GITHUB_OUTPUT"
           ls -lh "${APK_NAME}"
@@ -63,18 +63,17 @@ jobs:
           TAG="${{ steps.prep.outputs.tag }}"
           APK="${{ steps.prep.outputs.apk }}"
           NOTES=$(cat <<'EOF'
-          ## 🎬 CineVault Native Android App
+          ## 🎬 CineVault Android v2.0.0 — Clean, Fast & Redesigned
 
-          Download the attached **`.apk`** file below to install CineVault on Android **8.0+ (API 26–35)**.
+          Download the attached **`.apk`** file below (Android **8.0+ / API 26–35**).
+          > **Note:** Because CI builds use an ephemeral debug keystore, if Android shows a conflicting signature message over an older version, uninstall the old APK once before installing `v2.0.0` (your Firebase cloud data stays safe).
 
-          > **Note:** This APK is signed with a debug certificate for direct sideload installation (Android may prompt you to allow "Install unknown apps" from your browser or file manager).
-
-          ### ✨ Highlights
-          - **Complete UI Redesign:** Floating glassmorphic pill bottom navigation dock, **Spotlight Hero** with real movie backdrops, pulsing `TMDB Live` status pill, bento stat tiles, sleek pill filters, and smooth **Crossfade** view switcher (`GRID` / `LIST` / `WALL`)
-          - **Ultra-Smooth Feel:** Spring **`bounceClick`** press physics across cards & buttons, **90Hz / 120Hz High Refresh Rate** auto-selection, and automatic light/dark status & nav bar icon contrast
-          - **All 10 Website Themes:** 6 Accent Themes + 4 Special Themes (*Neo Tokyo, Editorial Paper, Retro VHS, Deep Emerald*) with authentic card radii, ambient glows, and high-contrast `onPrimary` button colors
-          - **Bug Fixes & Speedups:** Parallelized TMDB `fetchDetails` (**3× faster** adding), inline `+ Add` loading spinner with double-tap race guard, midnight-safe upcoming countdowns, fixed Firebase Cloud Sync parity, and zero Kotlin deprecation warnings
-          - **Firebase Auth & Native Features:** **Continue with Google**, profile photo avatars, In-App GitHub Releases updater, Push Notifications (Achievements, Updates, Daily 8:30 PM Reminder), Keep Screen On, Clear Image Cache, pinch-to-zoom poster viewer, offline banner, haptics, and home-screen quick shortcuts
+          ### ✨ What's New in v2.0.0
+          - **Silky 60 / 90 / 120 FPS Performance:** Now built as a **non-debuggable AOT Release APK** (much smoother scrolling!), cached `drawWithCache` backdrop gradients, zero-overhead card clicks, tuned `RGB_565` Coil image cache, and a **3-mode Refresh Rate selector** (*Auto / 90 Hz / 60 Hz*)
+          - **Clean, Decluttered UI (No Repetition):** Streamlined **Discover** (single Spotlight Hero, Continue Watching, Top Rated, Upcoming), moved **App Updates** right to the top of **Profile**, combined **Stats + Share Wrapped** and **Goals + Badges**, kept **one single Theme Picker** (all 6 Accent + 4 Special themes), and removed waste toggles (*Sound Feedback*, *Keep Screen On*, noisy mini heatmap wall)
+          - **Automatic Startup Update Popup + Notification:** Pops up right when the app opens whenever a newer GitHub Release exists, with live download progress bar and one-tap install
+          - **New Professional Brand Logo:** Timeless matte champagne-gold film-aperture `C + Play` mark on obsidian `#09090B`
+          - **Fixed Google Sign-In Flow:** Opens in full default browser (avoids Custom Tab popup blocks), persists OAuth nonce across process death via `SharedPreferences`, uses `localStorage` + `browserLocalPersistence` in `auth-bridge.html`, and includes explicit error codes + redirect fallback
           EOF
           )
           if gh release view "$TAG" > /dev/null 2>&1; then

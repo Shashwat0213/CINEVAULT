@@ -12,6 +12,7 @@ import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,7 +44,7 @@ fun SearchScreen(
 ) {
     val p = LocalCinePalette.current
     val onPrimary = MaterialTheme.colorScheme.onPrimary
-    val existingIds = state.vault.map { it.sourceId }.toSet()
+    val existingIds = remember(state.vault) { state.vault.map { it.sourceId }.toSet() }
     val filteredResults = when (state.searchTypeFilter) {
         "movie" -> state.searchResults.filter { !it.isSeries }
         "series" -> state.searchResults.filter { it.isSeries }

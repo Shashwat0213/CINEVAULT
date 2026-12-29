@@ -5,12 +5,9 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.Display
-import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.browser.customtabs.CustomTabColorSchemeParams
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -18,10 +15,9 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -33,7 +29,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -52,11 +47,15 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import coil.Coil
+import coil.ImageLoader
+import coil.disk.DiskCache
+import coil.memory.MemoryCache
 import com.cinevault.app.data.AccentTheme
 import com.cinevault.app.data.ImportSummary
 import com.cinevault.app.ui.components.CinemaBackdrop
 import com.cinevault.app.ui.components.MovieFormDialog
-import com.cinevault.app.ui.components.bounceClick
+import com.cinevault.app.ui.components.UpdateAvailableDialog
 import com.cinevault.app.ui.components.rememberCineHaptics
 import com.cinevault.app.ui.components.safeOpenUrl
 import com.cinevault.app.ui.screens.*
@@ -66,6 +65,7 @@ import com.cinevault.app.ui.theme.stringsFor
 import com.cinevault.app.viewmodel.CineVaultViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
@@ -75,20 +75,14 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        maxSupportedRefreshHz = applyDisplayRefreshRate(enabled = true)
+        configureSmoothImageLoader()
+        maxSupportedRefreshHz = applyDisplayRefreshRate("auto")
         intent?.data?.let { pendingDeepLink.value = it }
         setContent {
             CineVaultApp(
                 pendingDeepLink = pendingDeepLink,
                 detectedMaxRefreshHz = maxSupportedRefreshHz,
-                onApplyRefreshRate = { enabled -> applyDisplayRefreshRate(enabled) },
-                onApplyKeepScreenOn = { keepOn ->
-                    if (keepOn) {
-                        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                    } else {
-                        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                    }
-                }
+                onApplyRefreshRate = { mode -> applyDisplayRefreshRate(mode) }
             )
         }
     }
@@ -99,8 +93,27 @@ class MainActivity : ComponentActivity() {
         intent.data?.let { pendingDeepLink.value = it }
     }
 
+    private fun configureSmoothImageLoader() {
+        val loader = ImageLoader.Builder(applicationContext)
+            .memoryCache {
+                MemoryCache.Builder(applicationContext)
+                    .maxSizePercent(0.25)
+                    .build()
+            }
+            .diskCache {
+                DiskCache.Builder()
+                    .directory(cacheDir.resolve("image_cache"))
+                    .maxSizeBytes(100L * 1024L * 1024L)
+                    .build()
+            }
+            .allowRgb565(true)
+            .crossfade(140)
+            .build()
+        Coil.setImageLoader(loader)
+    }
+
     @Suppress("DEPRECATION")
-    private fun applyDisplayRefreshRate(enabled: Boolean): Int {
+    private fun applyDisplayRefreshRate(mode: String): Int {
         val currentDisplay: Display = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             display
         } else {
@@ -114,8 +127,11 @@ class MainActivity : ComponentActivity() {
         }.ifEmpty { currentDisplay.supportedModes.toList() }
 
         val bestMode = sameResModes.maxByOrNull { it.refreshRate } ?: currentMode
-        val sixtyMode = sameResModes.minByOrNull { kotlin.math.abs(it.refreshRate - 60f) } ?: currentMode
-        val target = if (enabled) bestMode else sixtyMode
+        val target = when (mode) {
+            "60" -> sameResModes.minByOrNull { abs(it.refreshRate - 60f) } ?: currentMode
+            "90" -> sameResModes.minByOrNull { abs(it.refreshRate - 90f) } ?: bestMode
+            else -> bestMode
+        }
 
         val params = window.attributes
         params.preferredDisplayModeId = target.modeId
@@ -136,9 +152,7 @@ private fun parseFragmentParams(fragment: String?): Map<String, String> {
     return fragment.split("&").mapNotNull { pair ->
         val idx = pair.indexOf('=')
         if (idx <= 0) null else {
-            val k = Uri.decode(pair.substring(0, idx))
-            val v = Uri.decode(pair.substring(idx + 1))
-            k to v
+            Uri.decode(pair.substring(0, idx)) to Uri.decode(pair.substring(idx + 1))
         }
     }.toMap()
 }
@@ -147,8 +161,7 @@ private fun parseFragmentParams(fragment: String?): Map<String, String> {
 private fun CineVaultApp(
     pendingDeepLink: MutableStateFlow<Uri?>,
     detectedMaxRefreshHz: Int,
-    onApplyRefreshRate: (Boolean) -> Int,
-    onApplyKeepScreenOn: (Boolean) -> Unit,
+    onApplyRefreshRate: (String) -> Int,
     vm: CineVaultViewModel = viewModel()
 ) {
     val state by vm.state.collectAsState()
@@ -158,12 +171,8 @@ private fun CineVaultApp(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    LaunchedEffect(state.settings.highRefreshRate) {
-        onApplyRefreshRate(state.settings.highRefreshRate)
-    }
-
-    LaunchedEffect(state.settings.keepScreenOn) {
-        onApplyKeepScreenOn(state.settings.keepScreenOn)
+    LaunchedEffect(state.settings.refreshRateMode) {
+        onApplyRefreshRate(state.settings.refreshRateMode)
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -189,13 +198,15 @@ private fun CineVaultApp(
         var showAuthDialog by remember { mutableStateOf(false) }
         var localNote by remember { mutableStateOf<String?>(null) }
 
-        val tabs = listOf(
-            NavTab("discover", strings.discover, Icons.Rounded.Explore),
-            NavTab("search", strings.search, Icons.Rounded.Search),
-            NavTab("vault", strings.vault, Icons.Rounded.Movie),
-            NavTab("lists", strings.lists, Icons.Rounded.Bookmarks),
-            NavTab("profile", strings.profile, Icons.Rounded.Person)
-        )
+        val tabs = remember(strings) {
+            listOf(
+                NavTab("discover", strings.discover, Icons.Rounded.Explore),
+                NavTab("search", strings.search, Icons.Rounded.Search),
+                NavTab("vault", strings.vault, Icons.Rounded.Movie),
+                NavTab("lists", strings.lists, Icons.Rounded.Bookmarks),
+                NavTab("profile", strings.profile, Icons.Rounded.Person)
+            )
+        }
 
         fun navigateTab(route: String) {
             navController.navigate(route) {
@@ -211,21 +222,10 @@ private fun CineVaultApp(
             navController.navigate("detail/$movieId")
         }
 
+        // Open full default browser for Google OAuth (avoids Chrome Custom Tabs popup blockers)
         fun openGoogleAuthInBrowser() {
             val url = vm.prepareGoogleAuthUrl()
-            val uri = Uri.parse(url)
-            runCatching {
-                val colors = CustomTabColorSchemeParams.Builder()
-                    .setToolbarColor(Color(0xFF08060F).toArgb())
-                    .build()
-                val customTabs = CustomTabsIntent.Builder()
-                    .setDefaultColorSchemeParams(colors)
-                    .setShowTitle(true)
-                    .build()
-                customTabs.launchUrl(context, uri)
-            }.onFailure {
-                safeOpenUrl(context, url)
-            }
+            safeOpenUrl(context, url)
         }
 
         // Handle Google OAuth callback & home-screen app shortcuts
@@ -293,7 +293,7 @@ private fun CineVaultApp(
                 controller.isAppearanceLightNavigationBars = !p.isDark
             }
 
-            // Website-matched ambient cinema radial-gradient background
+            // Cached radial-gradient backdrop (zero per-frame allocations)
             CinemaBackdrop()
 
             Scaffold(
@@ -325,11 +325,11 @@ private fun CineVaultApp(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .shadow(18.dp, RoundedCornerShape(26.dp), ambientColor = p.primary.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.55f))
-                                    .clip(RoundedCornerShape(26.dp))
-                                    .background(p.bgElevated.copy(alpha = if (p.isDark) 0.94f else 0.97f))
-                                    .border(1.dp, p.border, RoundedCornerShape(26.dp))
-                                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                                    .shadow(4.dp, RoundedCornerShape(24.dp))
+                                    .clip(RoundedCornerShape(24.dp))
+                                    .background(p.bgElevated.copy(alpha = if (p.isDark) 0.96f else 0.98f))
+                                    .border(1.dp, p.border, RoundedCornerShape(24.dp))
+                                    .padding(horizontal = 6.dp, vertical = 5.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -337,24 +337,24 @@ private fun CineVaultApp(
                                     val selected = currentRoute == tab.route
                                     val pillBg by animateColorAsState(
                                         targetValue = if (selected) p.primary else Color.Transparent,
-                                        animationSpec = tween(220),
+                                        animationSpec = tween(160),
                                         label = "navPillBg"
                                     )
                                     val iconTint by animateColorAsState(
                                         targetValue = if (selected) onPrimary else p.textDim,
-                                        animationSpec = tween(220),
+                                        animationSpec = tween(160),
                                         label = "navIconTint"
                                     )
                                     Column(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .bounceClick(scaleDown = 0.92f) {
+                                            .clip(RoundedCornerShape(18.dp))
+                                            .background(pillBg)
+                                            .clickable {
                                                 haptic()
                                                 navigateTab(tab.route)
                                             }
-                                            .clip(RoundedCornerShape(20.dp))
-                                            .background(pillBg)
-                                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                                            .padding(vertical = 7.dp, horizontal = 4.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
@@ -362,13 +362,13 @@ private fun CineVaultApp(
                                             tab.icon,
                                             contentDescription = tab.label,
                                             tint = iconTint,
-                                            modifier = Modifier.size(21.dp)
+                                            modifier = Modifier.size(20.dp)
                                         )
                                         Text(
                                             tab.label,
                                             color = iconTint,
                                             fontSize = 10.sp,
-                                            fontWeight = if (selected) FontWeight.Black else FontWeight.SemiBold,
+                                            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
                                             maxLines = 1
                                         )
                                     }
@@ -383,7 +383,6 @@ private fun CineVaultApp(
                         .fillMaxSize()
                         .padding(top = innerPadding.calculateTopPadding())
                 ) {
-                    // Live Offline Banner (just like the website)
                     AnimatedVisibility(
                         visible = state.loaded && !state.isOnline,
                         enter = expandVertically() + fadeIn(),
@@ -393,47 +392,24 @@ private fun CineVaultApp(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .background(p.danger.copy(alpha = 0.92f))
-                                .padding(horizontal = 16.dp, vertical = 7.dp),
+                                .padding(horizontal = 16.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center
                         ) {
-                            Icon(
-                                Icons.Rounded.WifiOff,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                "Offline mode • Showing your saved local vault",
-                                color = Color.White,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Icon(Icons.Rounded.WifiOff, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(7.dp))
+                            Text("Offline • Local vault active", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                     }
 
                     if (!state.loaded) {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Text(
-                                    "CINEVAULT",
-                                    color = p.primary,
-                                    fontWeight = FontWeight.Black,
-                                    fontSize = 30.sp,
-                                    letterSpacing = 5.sp
-                                )
-                                LinearProgressIndicator(
-                                    modifier = Modifier.width(180.dp),
-                                    color = p.primary,
-                                    trackColor = p.surfaceHigh
-                                )
+                                Text("CINEVAULT", color = p.primary, fontWeight = FontWeight.Black, fontSize = 28.sp, letterSpacing = 4.sp)
+                                LinearProgressIndicator(modifier = Modifier.width(160.dp), color = p.primary, trackColor = p.surfaceHigh)
                             }
                         }
                     } else {
@@ -441,10 +417,10 @@ private fun CineVaultApp(
                             navController = navController,
                             startDestination = "discover",
                             modifier = Modifier.fillMaxSize(),
-                            enterTransition = { fadeIn(tween(220)) + slideInHorizontally(tween(220)) { it / 16 } },
-                            exitTransition = { fadeOut(tween(180)) },
-                            popEnterTransition = { fadeIn(tween(200)) },
-                            popExitTransition = { fadeOut(tween(180)) + slideOutHorizontally(tween(200)) { it / 14 } }
+                            enterTransition = { fadeIn(tween(150)) },
+                            exitTransition = { fadeOut(tween(120)) },
+                            popEnterTransition = { fadeIn(tween(140)) },
+                            popExitTransition = { fadeOut(tween(120)) }
                         ) {
                             composable("discover") {
                                 DiscoverScreen(
@@ -452,7 +428,6 @@ private fun CineVaultApp(
                                     strings = strings,
                                     onOpenMovie = ::openMovie,
                                     onGoSearch = { navigateTab("search") },
-                                    onGoVault = { navigateTab("vault") },
                                     onRandomPick = {
                                         haptic()
                                         vm.pickRandom()?.let { openMovie(it.id) }
@@ -466,10 +441,7 @@ private fun CineVaultApp(
                                         vm.clearAuthMessage()
                                         showAuthDialog = true
                                     },
-                                    onSelectTheme = { theme ->
-                                        haptic()
-                                        vm.setAccent(theme)
-                                    }
+                                    onOpenProfile = { navigateTab("profile") }
                                 )
                             }
 
@@ -485,13 +457,8 @@ private fun CineVaultApp(
                                             it.sourceId == item.sourceId ||
                                                 (it.title.equals(item.title, ignoreCase = true) && it.year == item.year)
                                         }
-                                        if (existing != null) {
-                                            openMovie(existing.id)
-                                        } else {
-                                            vm.addFromSearchResult(item) { newId ->
-                                                openMovie(newId)
-                                            }
-                                        }
+                                        if (existing != null) openMovie(existing.id)
+                                        else vm.addFromSearchResult(item) { newId -> openMovie(newId) }
                                     },
                                     onRetryTmdb = { vm.prewarmAndLoadUpcoming() },
                                     onOpenManualAdd = { showManualAddDialog = true }
@@ -575,6 +542,21 @@ private fun CineVaultApp(
             }
         }
 
+        // Startup In-App Update Popup Dialog!
+        val upd = state.updateInfo
+        if (state.showUpdatePopup && upd != null && upd.isUpdateAvailable) {
+            UpdateAvailableDialog(
+                info = upd,
+                isDownloading = state.isDownloadingUpdate,
+                progress = state.updateProgress,
+                onUpdateNow = {
+                    if (upd.downloadUrl.isNotBlank()) vm.downloadAndInstallUpdate()
+                    else safeOpenUrl(context, upd.htmlUrl)
+                },
+                onLater = { vm.dismissUpdatePopup() }
+            )
+        }
+
         if (showManualAddDialog) {
             MovieFormDialog(
                 initial = null,
@@ -624,31 +606,18 @@ private fun ImportBackupDialog(
     onReplace: () -> Unit
 ) {
     val p = LocalCinePalette.current
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = p.surface,
-        title = {
-            Text("Import Backup", color = p.primary, fontWeight = FontWeight.Black)
-        },
+        title = { Text("Import Backup", color = p.primary, fontWeight = FontWeight.Black) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    "Found ${summary.validMovies.size} valid title(s), ${summary.collections.size} collection(s), and ${summary.goals.size} goal(s).",
-                    color = p.text,
-                    fontSize = 13.sp
-                )
+                Text("Found ${summary.validMovies.size} valid title(s), ${summary.collections.size} collection(s), and ${summary.goals.size} goal(s).", color = p.text, fontSize = 13.sp)
                 if (summary.skippedCount > 0) {
-                    Text(
-                        "Skipped ${summary.skippedCount} malformed entry(ies).",
-                        color = p.warning,
-                        fontSize = 12.sp
-                    )
+                    Text("Skipped ${summary.skippedCount} malformed entry(ies).", color = p.warning, fontSize = 12.sp)
                 }
-                Text(
-                    "Choose whether to merge with your current vault or replace it completely.",
-                    color = p.textDim,
-                    fontSize = 12.sp
-                )
+                Text("Choose whether to merge with your current vault or replace it completely.", color = p.textDim, fontSize = 12.sp)
             }
         },
         confirmButton = {
@@ -658,20 +627,13 @@ private fun ImportBackupDialog(
                 }
                 Button(
                     onClick = onMerge,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = p.primary,
-                        contentColor = Color(0xFF0A0614)
-                    ),
+                    colors = ButtonDefaults.buttonColors(containerColor = p.primary, contentColor = onPrimary),
                     shape = RoundedCornerShape(10.dp)
                 ) {
                     Text("Merge", fontWeight = FontWeight.ExtraBold)
                 }
             }
         },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = p.textDim)
-            }
-        }
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = p.textDim) } }
     )
 }

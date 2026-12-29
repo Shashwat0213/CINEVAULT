@@ -227,12 +227,10 @@ data class AppSettings(
     val accent: String = "gold",
     val lightMode: Boolean = false,
     val language: String = "en",
-    val soundEnabled: Boolean = true,
     val hapticsEnabled: Boolean = true,
-    val highRefreshRate: Boolean = true,
+    val refreshRateMode: String = "auto", // "auto", "90", "60"
     val notificationsEnabled: Boolean = true,
     val dailyReminderEnabled: Boolean = false,
-    val keepScreenOn: Boolean = false,
     val viewMode: String = "GRID"
 )
 
@@ -264,6 +262,7 @@ object CineVaultConfig {
     const val TMDB_BACKEND_ORIGIN = "https://cinevault-o4v1.onrender.com"
     const val FIREBASE_API_KEY = "AIzaSyBXbtBNAie8rAWEOYqJ6Ff5--F_2pZhXG4"
     const val FIREBASE_PROJECT_ID = "cinevault-bd449"
+    const val FIREBASE_WEB_CLIENT_ID = "974050580946-qj69d9b74uls2olc7urqnv0kfbusse6r.apps.googleusercontent.com"
     const val GOOGLE_AUTH_BRIDGE_URL = "https://shashwat0213.github.io/CINEVAULT/auth-bridge.html"
 
     val ACHIEVEMENTS: List<AchievementDef> = listOf(

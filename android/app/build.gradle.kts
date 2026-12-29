@@ -11,8 +11,8 @@ android {
         applicationId = "com.cinevault.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.3.0"
+        versionCode = 5
+        versionName = "2.0.0"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -21,7 +21,11 @@ android {
 
     buildTypes {
         release {
+            // Non-debuggable AOT build for silky 90/120 FPS Compose performance.
+            // Signed with debug keystore so v1.x installs can update seamlessly in-place.
+            isDebuggable = false
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

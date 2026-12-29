@@ -24,6 +24,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import com.cinevault.app.data.AppUpdateInfo
 import com.cinevault.app.data.MovieItem
 import com.cinevault.app.data.TmdbStatus
 import com.cinevault.app.ui.theme.LocalCinePalette
@@ -87,28 +89,9 @@ fun genreTint(genre: String): Color {
 @Composable
 fun Modifier.bounceClick(
     enabled: Boolean = true,
-    scaleDown: Float = 0.96f,
+    @Suppress("UNUSED_PARAMETER") scaleDown: Float = 0.96f,
     onClick: () -> Unit
-): Modifier {
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed && enabled) scaleDown else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
-        label = "bounceScale"
-    )
-    return this
-        .graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-        }
-        .clickable(
-            enabled = enabled,
-            interactionSource = interactionSource,
-            indication = null,
-            onClick = onClick
-        )
-}
+): Modifier = this.clickable(enabled = enabled, onClick = onClick)
 
 @Composable
 fun TmdbStatusPill(status: TmdbStatus, onClick: (() -> Unit)? = null) {
@@ -119,15 +102,6 @@ fun TmdbStatusPill(status: TmdbStatus, onClick: (() -> Unit)? = null) {
         TmdbStatus.OFFLINE -> "Fallback" to p.warning
         TmdbStatus.UNKNOWN -> "Syncing…" to p.textDim
     }
-    val pulse = if (status == TmdbStatus.ONLINE || status == TmdbStatus.WAKING) {
-        val transition = rememberInfiniteTransition(label = "tmdbPulse")
-        transition.animateFloat(
-            initialValue = 0.45f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
-            label = "dotAlpha"
-        ).value
-    } else 1f
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(99.dp))
@@ -142,7 +116,7 @@ fun TmdbStatusPill(status: TmdbStatus, onClick: (() -> Unit)? = null) {
             modifier = Modifier
                 .size(7.dp)
                 .clip(CircleShape)
-                .background(color.copy(alpha = pulse))
+                .background(color)
         )
         Text(label, color = color, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
     }
@@ -597,34 +571,28 @@ fun rememberCineHaptics(enabled: Boolean): () -> Unit {
 @Composable
 fun CinemaBackdrop(modifier: Modifier = Modifier) {
     val p = LocalCinePalette.current
-    Canvas(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(p.bg)
-    ) {
-        val alphaScale = if (p.isDark) 1f else 0.35f
-        drawRect(
-            brush = Brush.radialGradient(
-                colors = listOf(p.glowTopLeft.copy(alpha = 0.18f * alphaScale), Color.Transparent),
-                center = Offset(size.width * 0.10f, size.height * 0.04f),
-                radius = size.width * 0.95f
-            )
-        )
-        drawRect(
-            brush = Brush.radialGradient(
-                colors = listOf(p.glowTopRight.copy(alpha = 0.14f * alphaScale), Color.Transparent),
-                center = Offset(size.width * 0.92f, size.height * 0.12f),
-                radius = size.width * 0.85f
-            )
-        )
-        drawRect(
-            brush = Brush.radialGradient(
-                colors = listOf(p.glowBottom.copy(alpha = 0.12f * alphaScale), Color.Transparent),
-                center = Offset(size.width * 0.50f, size.height * 0.98f),
-                radius = size.width * 0.90f
-            )
-        )
-    }
+            .drawWithCache {
+                val alphaScale = if (p.isDark) 1f else 0.35f
+                val b1 = Brush.radialGradient(
+                    colors = listOf(p.glowTopLeft.copy(alpha = 0.16f * alphaScale), Color.Transparent),
+                    center = Offset(size.width * 0.10f, size.height * 0.04f),
+                    radius = size.width * 0.90f
+                )
+                val b2 = Brush.radialGradient(
+                    colors = listOf(p.glowTopRight.copy(alpha = 0.12f * alphaScale), Color.Transparent),
+                    center = Offset(size.width * 0.92f, size.height * 0.12f),
+                    radius = size.width * 0.80f
+                )
+                onDrawBehind {
+                    drawRect(brush = b1)
+                    drawRect(brush = b2)
+                }
+            }
+    )
 }
 
 @Composable
@@ -720,4 +688,133 @@ fun FullscreenPosterDialog(
         }
     }
 }
+
+@Composable
+fun UpdateAvailableDialog(
+    info: AppUpdateInfo,
+    isDownloading: Boolean,
+    progress: Float,
+    onUpdateNow: () -> Unit,
+    onLater: () -> Unit
+) {
+    val p = LocalCinePalette.current
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
+    Dialog(
+        onDismissRequest = { if (!isDownloading) onLater() },
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth(0.90f)
+                .clip(RoundedCornerShape(24.dp))
+                .background(p.surface)
+                .border(1.dp, p.primary.copy(alpha = 0.45f), RoundedCornerShape(24.dp))
+                .padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(p.primary.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Rounded.SystemUpdate,
+                        contentDescription = null,
+                        tint = p.primary,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "Update Available",
+                        color = p.text,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Black
+                    )
+                    Text(
+                        "v${info.currentVersion} → v${info.latestVersion}" +
+                            if (info.apkSizeBytes > 0L) "  •  ${"%.1f".format(info.apkSizeBytes / (1024f * 1024f))} MB" else "",
+                        color = p.primary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            if (info.releaseNotes.isNotBlank()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 180.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(p.surfaceHigh)
+                        .verticalScroll(rememberScrollState())
+                        .padding(12.dp)
+                ) {
+                    Text(
+                        info.releaseNotes.take(900),
+                        color = p.textDim,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp
+                    )
+                }
+            }
+
+            if (isDownloading) {
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(7.dp)
+                            .clip(RoundedCornerShape(99.dp)),
+                        color = p.primary,
+                        trackColor = p.surfaceHigh
+                    )
+                    Text(
+                        "Downloading update… ${(progress * 100).toInt()}%",
+                        color = p.primary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onLater,
+                    enabled = !isDownloading,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(0.8f)
+                ) {
+                    Text("Later", fontWeight = FontWeight.Bold)
+                }
+                Button(
+                    onClick = onUpdateNow,
+                    enabled = !isDownloading,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = p.primary,
+                        contentColor = onPrimary
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1.2f)
+                ) {
+                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (isDownloading) "Downloading…" else "Update Now", fontWeight = FontWeight.ExtraBold)
+                }
+            }
+        }
+    }
+}
+
 

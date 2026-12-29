@@ -69,6 +69,7 @@ data class VaultUiState(
     val isDownloadingUpdate: Boolean = false,
     val updateProgress: Float = 0f,
     val needsInstallPermission: Boolean = false,
+    val showUpdatePopup: Boolean = false,
     // Snackbar/Toast
     val toast: ToastMessage? = null
 ) {
@@ -124,17 +125,16 @@ class CineVaultViewModel(app: Application) : AndroidViewModel(app) {
     private val tmdb = TmdbClient()
     private val firebase = FirebaseSyncClient()
     private val updater = AppUpdater(app)
+    private val authPrefs = app.getSharedPreferences("cinevault_auth_prefs", Application.MODE_PRIVATE)
 
     private val _state = MutableStateFlow(VaultUiState())
     val state: StateFlow<VaultUiState> = _state.asStateFlow()
 
     private var vaultUpdatedAt: Long = 0L
     private var lastUid: String? = null
-    private var pendingGoogleState: String? = null
     private var searchJob: Job? = null
     private var searchSeq: Long = 0L
     private var cloudSaveJob: Job? = null
-    private val tone by lazy { runCatching { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 28) }.getOrNull() }
 
     init {
         viewModelScope.launch {
@@ -172,9 +172,8 @@ class CineVaultViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun beep(type: Int = ToneGenerator.TONE_PROP_BEEP) {
-        if (!_state.value.settings.soundEnabled) return
-        runCatching { tone?.startTone(type, 55) }
+    private fun beep(@Suppress("UNUSED_PARAMETER") type: Int = ToneGenerator.TONE_PROP_BEEP) {
+        // Intentionally lightweight no-op; tactile feedback is handled natively via haptics.
     }
 
     fun notify(text: String, isError: Boolean = false) = showToast(text, isError)
@@ -778,14 +777,6 @@ class CineVaultViewModel(app: Application) : AndroidViewModel(app) {
         showToast(if (next == "hi") "भाषा: हिंदी" else "Language: English")
     }
 
-    fun toggleSound() {
-        val next = !_state.value.settings.soundEnabled
-        _state.update { it.copy(settings = it.settings.copy(soundEnabled = next)) }
-        persistAndSync(markDataChanged = false)
-        if (next) beep()
-        showToast(if (next) "🔊 Sound On" else "🔇 Sound Off")
-    }
-
     fun toggleHaptics() {
         val next = !_state.value.settings.hapticsEnabled
         _state.update { it.copy(settings = it.settings.copy(hapticsEnabled = next)) }
@@ -793,11 +784,16 @@ class CineVaultViewModel(app: Application) : AndroidViewModel(app) {
         showToast(if (next) "📳 Haptics On" else "Haptics Off")
     }
 
-    fun toggleHighRefreshRate() {
-        val next = !_state.value.settings.highRefreshRate
-        _state.update { it.copy(settings = it.settings.copy(highRefreshRate = next)) }
+    fun setRefreshRateMode(mode: String) {
+        val clean = if (mode in setOf("auto", "90", "60")) mode else "auto"
+        _state.update { it.copy(settings = it.settings.copy(refreshRateMode = clean)) }
         persistAndSync(markDataChanged = false)
-        showToast(if (next) "⚡ High Refresh Rate On (90/120Hz)" else "Standard 60Hz mode")
+        val label = when (clean) {
+            "90" -> "90 Hz"
+            "60" -> "60 Hz"
+            else -> "Auto (Max Hz)"
+        }
+        showToast("⚡ Refresh Rate: $label")
     }
 
     fun toggleNotifications(enabled: Boolean) {
@@ -822,13 +818,6 @@ class CineVaultViewModel(app: Application) : AndroidViewModel(app) {
         WatchReminderHelper.setDailyReminder(getApplication(), enabled)
         persistAndSync(markDataChanged = false)
         showToast(if (enabled) "🍿 Daily 8:30 PM reminder set!" else "Daily reminder turned off")
-    }
-
-    fun toggleKeepScreenOn() {
-        val next = !_state.value.settings.keepScreenOn
-        _state.update { it.copy(settings = it.settings.copy(keepScreenOn = next)) }
-        persistAndSync(markDataChanged = false)
-        showToast(if (next) "☀️ Keep Screen On enabled" else "Keep Screen On disabled")
     }
 
     // ---- Backup Export / Import ----
@@ -935,26 +924,25 @@ class CineVaultViewModel(app: Application) : AndroidViewModel(app) {
 
     fun prepareGoogleAuthUrl(): String {
         val nonce = UUID.randomUUID().toString().replace("-", "")
-        pendingGoogleState = nonce
+        authPrefs.edit().putString("pending_google_state", nonce).apply()
         _state.update { it.copy(authBusy = true, authMessage = null) }
         return "${CineVaultConfig.GOOGLE_AUTH_BRIDGE_URL}?state=$nonce"
     }
 
     fun onGoogleAuthCancelled() {
-        pendingGoogleState = null
+        authPrefs.edit().remove("pending_google_state").apply()
         _state.update { it.copy(authBusy = false, authMessage = "Google sign-in cancelled.", authMessageIsError = true) }
     }
 
     fun completeGoogleSignIn(idToken: String?, accessToken: String?, returnedState: String?, onDone: () -> Unit = {}) {
-        val expected = pendingGoogleState
-        if (expected != null && !returnedState.isNullOrBlank() && returnedState != expected) {
-            pendingGoogleState = null
+        val expected = authPrefs.getString("pending_google_state", null)
+        authPrefs.edit().remove("pending_google_state").apply()
+        if (!expected.isNullOrBlank() && !returnedState.isNullOrBlank() && returnedState != expected) {
             _state.update {
                 it.copy(authBusy = false, authMessage = "Security check failed. Please try Google Sign-In again.", authMessageIsError = true)
             }
             return
         }
-        pendingGoogleState = null
         viewModelScope.launch {
             _state.update { it.copy(authBusy = true, authMessage = null) }
             firebase.signInWithGoogle(idToken, accessToken)
@@ -977,13 +965,21 @@ class CineVaultViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---- In-App Updater (GitHub Releases) ----
+    fun dismissUpdatePopup() = _state.update { it.copy(showUpdatePopup = false) }
+
     fun checkForUpdates(silent: Boolean = false) {
         if (_state.value.isCheckingUpdate) return
         viewModelScope.launch {
             _state.update { it.copy(isCheckingUpdate = true) }
             updater.checkForUpdates()
                 .onSuccess { info ->
-                    _state.update { it.copy(updateInfo = info, isCheckingUpdate = false) }
+                    _state.update {
+                        it.copy(
+                            updateInfo = info,
+                            isCheckingUpdate = false,
+                            showUpdatePopup = if (info.isUpdateAvailable) true else it.showUpdatePopup
+                        )
+                    }
                     if (info.isUpdateAvailable) {
                         showToast("⬆️ Update v${info.latestVersion} available!")
                         if (_state.value.settings.notificationsEnabled) {
@@ -1227,7 +1223,6 @@ class CineVaultViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         super.onCleared()
-        runCatching { tone?.release() }
     }
 }
 
