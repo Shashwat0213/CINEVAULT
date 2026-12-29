@@ -32,12 +32,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import coil.compose.AsyncImage
+import com.cinevault.app.BuildConfig
 import com.cinevault.app.data.AccentTheme
 import com.cinevault.app.data.CineVaultConfig
 import com.cinevault.app.data.WatchGoal
+import com.cinevault.app.ui.components.GoogleLogoIcon
 import com.cinevault.app.ui.components.SectionHeader
+import com.cinevault.app.ui.components.safeOpenUrl
 import com.cinevault.app.ui.components.sharePlainText
 import com.cinevault.app.ui.theme.CvStrings
 import com.cinevault.app.ui.theme.LocalCinePalette
@@ -115,7 +120,7 @@ fun ProfileScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(p.bg),
+            .background(Color.Transparent),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -164,6 +169,14 @@ fun ProfileScreen(
                                 fontSize = 20.sp,
                                 fontWeight = FontWeight.Black
                             )
+                            if (user.photoUrl.isNotBlank()) {
+                                AsyncImage(
+                                    model = user.photoUrl,
+                                    contentDescription = user.displayName,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize().clip(CircleShape)
+                                )
+                            }
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -654,6 +667,14 @@ fun ProfileScreen(
                     checked = state.settings.soundEnabled,
                     onToggle = { vm.toggleSound() }
                 )
+
+                SettingsToggleRow(
+                    icon = Icons.Rounded.Vibration,
+                    title = "Haptic Feedback",
+                    subtitle = if (state.settings.hapticsEnabled) "Tactile taps enabled" else "Disabled",
+                    checked = state.settings.hapticsEnabled,
+                    onToggle = { vm.toggleHaptics() }
+                )
             }
         }
 
@@ -699,6 +720,181 @@ fun ProfileScreen(
                     Icon(Icons.Rounded.Upload, contentDescription = null, tint = p.accent, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Import JSON", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+            }
+        }
+
+        // In-App Update Card (GitHub Releases)
+        item {
+            val info = state.updateInfo
+            val hasUpdate = info?.isUpdateAvailable == true
+            SectionHeader(
+                title = "App Updates",
+                subtitle = "Installed version: v${BuildConfig.VERSION_NAME}"
+            )
+            Spacer(Modifier.height(8.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(p.surface)
+                    .border(
+                        1.dp,
+                        if (hasUpdate) p.primary.copy(alpha = 0.55f) else p.border,
+                        RoundedCornerShape(20.dp)
+                    )
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    if (hasUpdate) p.primary.copy(alpha = 0.18f) else p.surfaceHigh
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                if (hasUpdate) Icons.Rounded.SystemUpdate else Icons.Rounded.Verified,
+                                contentDescription = null,
+                                tint = if (hasUpdate) p.primary else p.success,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Column {
+                            Text(
+                                when {
+                                    hasUpdate -> "Update v${info!!.latestVersion} Available!"
+                                    info != null -> "Up to date (v${info.latestVersion})"
+                                    else -> "Check for new releases"
+                                },
+                                color = if (hasUpdate) p.primary else p.text,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            )
+                            Text(
+                                when {
+                                    hasUpdate && info!!.apkSizeBytes > 0L ->
+                                        "APK size: ${"%.1f".format(info.apkSizeBytes / (1024f * 1024f))} MB • Direct GitHub download"
+                                    else -> "Downloads straight from GitHub Releases"
+                                },
+                                color = p.textDim,
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                }
+
+                if (hasUpdate && !info!!.releaseNotes.isBlank()) {
+                    Text(
+                        info.releaseNotes.lineSequence().take(4).joinToString("\n").take(260),
+                        color = p.textDim,
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp,
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                if (state.isDownloadingUpdate) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        LinearProgressIndicator(
+                            progress = { state.updateProgress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(99.dp)),
+                            color = p.primary,
+                            trackColor = p.surfaceHigh
+                        )
+                        Text(
+                            "Downloading APK… ${(state.updateProgress * 100).toInt()}%",
+                            color = p.primary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (hasUpdate) {
+                        Button(
+                            onClick = {
+                                if (info!!.downloadUrl.isNotBlank()) {
+                                    vm.downloadAndInstallUpdate()
+                                } else {
+                                    safeOpenUrl(context, info.htmlUrl)
+                                }
+                            },
+                            enabled = !state.isDownloadingUpdate,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = p.primary,
+                                contentColor = Color(0xFF0A0614)
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                if (state.isDownloadingUpdate) "Downloading…" else "Update Now",
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    } else {
+                        Button(
+                            onClick = { vm.checkForUpdates(silent = false) },
+                            enabled = !state.isCheckingUpdate,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = p.surfaceHigh,
+                                contentColor = p.text
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .border(1.dp, p.border, RoundedCornerShape(12.dp))
+                        ) {
+                            if (state.isCheckingUpdate) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = p.primary
+                                )
+                            } else {
+                                Icon(Icons.Rounded.Refresh, contentDescription = null, tint = p.primary, modifier = Modifier.size(18.dp))
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                if (state.isCheckingUpdate) "Checking…" else "Check for Updates",
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            safeOpenUrl(
+                                context,
+                                info?.htmlUrl ?: "https://github.com/Shashwat0213/CINEVAULT/releases"
+                            )
+                        },
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("Releases", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
                 }
             }
         }
@@ -967,11 +1163,12 @@ fun AuthDialog(
     onDismiss: () -> Unit,
     onSignIn: (email: String, password: String) -> Unit,
     onSignUp: (name: String, email: String, password: String) -> Unit,
+    onContinueWithGoogle: () -> Unit,
     onForgotPassword: (email: String) -> Unit,
     onClearMessage: () -> Unit
 ) {
     val p = LocalCinePalette.current
-    var isSignUp by remember { mutableStateOf(false) }
+    var isSignUp by remember { mutableStateOf(true) }
     var name by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -981,80 +1178,39 @@ fun AuthDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
-                .clip(RoundedCornerShape(24.dp))
-                .background(p.surface)
-                .border(1.dp, p.border, RoundedCornerShape(24.dp))
-                .padding(22.dp),
+                .clip(RoundedCornerShape(26.dp))
+                .background(if (p.isDark) Color(0xFF130E24) else p.surface)
+                .border(1.dp, p.primary.copy(alpha = 0.28f), RoundedCornerShape(26.dp))
+                .padding(horizontal = 24.dp, vertical = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     Text(
-                        if (isSignUp) "Create Account" else "Welcome Back",
+                        if (isSignUp) "Join CineVault" else "Welcome Back",
                         color = p.primary,
                         fontWeight = FontWeight.Black,
-                        fontSize = 21.sp
+                        fontSize = 24.sp,
+                        letterSpacing = 0.5.sp
                     )
                     Text(
-                        "Sync your vault across Android & Web",
+                        if (isSignUp) "Create an account to start tracking your universe."
+                        else "Login to continue your movie journey.",
                         color = p.textDim,
-                        fontSize = 12.sp
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center
                     )
                 }
-                IconButton(onClick = onDismiss) {
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.align(Alignment.TopEnd).size(32.dp)
+                ) {
                     Icon(Icons.Rounded.Close, contentDescription = "Close", tint = p.textDim)
-                }
-            }
-
-            // Mode toggle
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(p.surfaceHigh)
-                    .padding(4.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(if (!isSignUp) p.primary else Color.Transparent)
-                        .clickable {
-                            isSignUp = false
-                            onClearMessage()
-                        }
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        "Login",
-                        color = if (!isSignUp) Color(0xFF0A0614) else p.textDim,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(if (isSignUp) p.primary else Color.Transparent)
-                        .clickable {
-                            isSignUp = true
-                            onClearMessage()
-                        }
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        "Sign Up",
-                        color = if (isSignUp) Color(0xFF0A0614) else p.textDim,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp
-                    )
                 }
             }
 
@@ -1062,9 +1218,9 @@ fun AuthDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it; onClearMessage() },
-                    label = { Text("Display Name") },
+                    placeholder = { Text("Your Name") },
                     singleLine = true,
-                    leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null) },
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -1072,21 +1228,21 @@ fun AuthDialog(
             OutlinedTextField(
                 value = email,
                 onValueChange = { email = it; onClearMessage() },
-                label = { Text("Email") },
+                placeholder = { Text("Email Address") },
                 singleLine = true,
+                shape = RoundedCornerShape(12.dp),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                leadingIcon = { Icon(Icons.Rounded.Email, contentDescription = null) },
                 modifier = Modifier.fillMaxWidth()
             )
 
             OutlinedTextField(
                 value = password,
                 onValueChange = { password = it; onClearMessage() },
-                label = { Text("Password") },
+                placeholder = { Text("Password") },
                 singleLine = true,
+                shape = RoundedCornerShape(12.dp),
                 visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null) },
                 trailingIcon = {
                     IconButton(onClick = { showPassword = !showPassword }) {
                         Icon(
@@ -1102,9 +1258,9 @@ fun AuthDialog(
                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
                     Text(
                         "Forgot Password?",
-                        color = p.primary,
+                        color = p.textDim,
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
                             .clickable(enabled = !state.authBusy) { onForgotPassword(email) }
@@ -1135,19 +1291,19 @@ fun AuthDialog(
                 }
             }
 
-            Button(
-                onClick = {
-                    if (isSignUp) onSignUp(name, email, password) else onSignIn(email, password)
-                },
-                enabled = !state.authBusy && email.isNotBlank() && password.length >= 6 && (!isSignUp || name.isNotBlank()),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = p.primary,
-                    contentColor = Color(0xFF0A0614)
-                ),
-                shape = RoundedCornerShape(14.dp),
+            // Golden gradient uppercase submit button matching website .gateway-btn
+            val submitEnabled = !state.authBusy && email.isNotBlank() && password.length >= 6 && (!isSignUp || name.isNotBlank())
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
+                    .height(52.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .alpha(if (submitEnabled) 1f else 0.55f)
+                    .background(Brush.linearGradient(listOf(p.primary, p.primaryAlt)))
+                    .clickable(enabled = submitEnabled) {
+                        if (isSignUp) onSignUp(name, email, password) else onSignIn(email, password)
+                    },
+                contentAlignment = Alignment.Center
             ) {
                 if (state.authBusy) {
                     CircularProgressIndicator(
@@ -1157,11 +1313,72 @@ fun AuthDialog(
                     )
                 } else {
                     Text(
-                        if (isSignUp) "Create Account" else "Sign In",
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 15.sp
+                        if (isSignUp) "SIGN UP" else "LOGIN",
+                        color = Color(0xFF0A0614),
+                        fontWeight = FontWeight.Black,
+                        fontSize = 14.sp,
+                        letterSpacing = 1.1.sp
                     )
                 }
+            }
+
+            // OR Divider matching website .gateway-divider
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                HorizontalDivider(modifier = Modifier.weight(1f), color = p.border)
+                Text("OR", color = p.textMute, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                HorizontalDivider(modifier = Modifier.weight(1f), color = p.border)
+            }
+
+            // Continue with Google button matching website .gateway-google
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (p.isDark) Color.White.copy(alpha = 0.06f) else p.surfaceHigh)
+                    .border(1.dp, if (p.isDark) Color.White.copy(alpha = 0.14f) else p.border, RoundedCornerShape(12.dp))
+                    .clickable(enabled = !state.authBusy) { onContinueWithGoogle() },
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                GoogleLogoIcon(size = 20.dp)
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    "Continue with Google",
+                    color = p.text,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp
+                )
+            }
+
+            // Toggle matching website .gateway-toggle
+            Row(
+                modifier = Modifier.padding(top = 4.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    if (isSignUp) "Already have an account? " else "Don't have an account? ",
+                    color = p.textDim,
+                    fontSize = 13.sp
+                )
+                Text(
+                    if (isSignUp) "Login" else "Sign Up",
+                    color = p.primary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable {
+                            isSignUp = !isSignUp
+                            onClearMessage()
+                        }
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                )
             }
         }
     }

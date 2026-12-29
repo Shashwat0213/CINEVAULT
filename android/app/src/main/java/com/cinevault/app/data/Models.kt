@@ -210,6 +210,7 @@ data class AuthUser(
     val uid: String = "",
     val email: String = "",
     val displayName: String = "",
+    val photoUrl: String = "",
     val idToken: String = "",
     val refreshToken: String = "",
     val expiresAt: Long = 0L
@@ -220,6 +221,7 @@ data class AppSettings(
     val lightMode: Boolean = false,
     val language: String = "en",
     val soundEnabled: Boolean = true,
+    val hapticsEnabled: Boolean = true,
     val viewMode: String = "GRID"
 )
 
@@ -251,6 +253,7 @@ object CineVaultConfig {
     const val TMDB_BACKEND_ORIGIN = "https://cinevault-o4v1.onrender.com"
     const val FIREBASE_API_KEY = "AIzaSyBXbtBNAie8rAWEOYqJ6Ff5--F_2pZhXG4"
     const val FIREBASE_PROJECT_ID = "cinevault-bd449"
+    const val GOOGLE_AUTH_BRIDGE_URL = "https://shashwat0213.github.io/CINEVAULT/auth-bridge.html"
 
     val ACHIEVEMENTS: List<AchievementDef> = listOf(
         AchievementDef("first_movie", "First Steps", "🎬", "Add your first movie") { v, _ -> v.isNotEmpty() },

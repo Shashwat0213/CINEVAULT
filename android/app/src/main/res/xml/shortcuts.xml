@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="search"
+        android:enabled="true"
+        android:icon="@android:drawable/ic_menu_search"
+        android:shortcutShortLabel="@string/shortcut_search">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.cinevault.app"
+            android:targetClass="com.cinevault.app.MainActivity"
+            android:data="cinevault://shortcut/search" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="random"
+        android:enabled="true"
+        android:icon="@android:drawable/ic_media_play"
+        android:shortcutShortLabel="@string/shortcut_random">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.cinevault.app"
+            android:targetClass="com.cinevault.app.MainActivity"
+            android:data="cinevault://shortcut/random" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="vault"
+        android:enabled="true"
+        android:icon="@android:drawable/ic_menu_agenda"
+        android:shortcutShortLabel="@string/shortcut_vault">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.cinevault.app"
+            android:targetClass="com.cinevault.app.MainActivity"
+            android:data="cinevault://shortcut/vault" />
+    </shortcut>
+</shortcuts>

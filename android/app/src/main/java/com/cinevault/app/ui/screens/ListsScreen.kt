@@ -49,7 +49,7 @@ fun ListsScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(p.bg),
+            .background(Color.Transparent),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {

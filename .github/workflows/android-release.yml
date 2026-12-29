@@ -70,16 +70,12 @@ jobs:
           > **Note:** This APK is signed with a debug certificate for direct sideload installation (Android may prompt you to allow "Install unknown apps" from your browser or file manager).
 
           ### ✨ Highlights
-          - **Custom Logo & Adaptive Icons** (dark cinema theme)
-          - **5-Tab Cinema UI:** Discover, Search, Vault (`GRID` / `LIST` / `WALL`), Lists, and Profile
-          - **Live TMDB Search & Upcoming Releases** via Render backend proxy (`/health` pre-warm, 10-min cache, automatic iTunes fallback)
-          - **Multi-Season Episode Tracker** with episode ratings, Add/Reset/Mark-All controls
-          - **India Watch Providers** + official platform search links
-          - **Reviews & Notes:** Spoiler-safe reviews CRUD, 5-star ratings, auto-saving notes
-          - **Cloud Sync:** Firebase Auth (Login / Sign Up / Forgot Password) & Firestore sync (`users/{uid}/data/vault`) — shares data seamlessly with the web app
-          - **Collections & Smart Playlists:** Custom lists CRUD + smart auto-collections linked to Vault view
-          - **Insights & Fun:** Statistics charts, Yearly Wrap-Up with Share, Watch Goals, 15 Achievements, 20-week Watch Calendar heatmap
-          - **Customization & Safety:** 6 Accent themes, Dark/Light mode, `EN` / `हिंदी` language toggle, UI sound feedback, 5-second Undo delete, and JSON Export/Import (**Merge / Replace**)
+          - **New Minimalist CineVault Logo & Adaptive Icons** (brushed gold + violet cinema monogram)
+          - **Continue with Google (Firebase Auth)** matching the website gateway modal, with Google profile photo avatar & seamless web sync (`users/{uid}/data/vault`)
+          - **Website-Matched Smooth UI:** Ambient radial-gradient cinema backdrop, animated screen transitions, dark/light modes, and 6 accent themes
+          - **In-App Updates:** Checks GitHub Releases automatically + manual **Check for Updates**, live download progress bar, and direct installer launch
+          - **Native Android Features:** Live offline network banner, haptic feedback toggle, pinch-to-zoom fullscreen poster viewer, **Remind Me Tonight** notifications, home-screen quick shortcuts (Search, Random Pick, Vault), and native Share
+          - **Complete Feature Parity:** Live TMDB search & upcoming releases (Render proxy + iTunes fallback), multi-season episode tracker with ratings, India watch providers, spoiler-safe reviews, auto-saving notes, 5-sec Undo delete, custom & smart collections, Watch Goals, 15 Achievements, Watch Calendar heatmap, Yearly Wrap-Up, `EN` / `हिंदी`, and JSON Export/Import (**Merge / Replace**)
           EOF
           )
           if gh release view "$TAG" > /dev/null 2>&1; then

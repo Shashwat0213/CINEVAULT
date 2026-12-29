@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CineVault — Google Sign-In</title>
+<meta name="theme-color" content="#08060f">
+<link rel="icon" type="image/png" href="icons/icon-96.png">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background: #08060f;
+    background-image:
+      radial-gradient(circle at 20% 10%, rgba(168, 85, 247, 0.22), transparent 45%),
+      radial-gradient(circle at 80% 85%, rgba(255, 184, 0, 0.16), transparent 45%);
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    color: #ffffff;
+  }
+  .card {
+    width: min(420px, 100%);
+    padding: 36px 28px;
+    border-radius: 26px;
+    background: rgba(21, 16, 42, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.65);
+    text-align: center;
+  }
+  .brand {
+    font-size: 2rem;
+    font-weight: 900;
+    letter-spacing: 3px;
+    background: linear-gradient(135deg, #ffb800, #a855f7);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    margin-bottom: 6px;
+  }
+  .sub {
+    font-size: 0.9rem;
+    color: #a39bbf;
+    margin-bottom: 24px;
+    line-height: 1.5;
+  }
+  .btn-google {
+    width: 100%;
+    padding: 15px 18px;
+    border-radius: 14px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.06);
+    color: #fff;
+    font-size: 0.96rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    cursor: pointer;
+    transition: 0.2s ease;
+  }
+  .btn-google:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: #ffb800;
+    transform: translateY(-1px);
+  }
+  .btn-google:disabled { opacity: 0.55; cursor: not-allowed; }
+  .btn-open {
+    width: 100%;
+    display: none;
+    margin-top: 14px;
+    padding: 15px 18px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, #ffb800, #ff8c42);
+    color: #0a0614;
+    font-weight: 800;
+    font-size: 0.95rem;
+    text-decoration: none;
+    letter-spacing: 0.4px;
+  }
+  .btn-cancel {
+    display: inline-block;
+    margin-top: 18px;
+    color: #8f87ac;
+    font-size: 0.85rem;
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .btn-cancel:hover { color: #ffb800; }
+  .status {
+    margin-top: 18px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    font-size: 0.84rem;
+    line-height: 1.45;
+    display: none;
+    text-align: left;
+    word-break: break-word;
+  }
+  .status.ok { display: block; background: rgba(34, 197, 94, 0.14); border: 1px solid rgba(34, 197, 94, 0.4); color: #86efac; }
+  .status.err { display: block; background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.4); color: #fca5a5; }
+  .status.info { display: block; background: rgba(255, 184, 0, 0.12); border: 1px solid rgba(255, 184, 0, 0.35); color: #fde68a; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="brand">CINEVAULT</div>
+    <p class="sub" id="subText">Sign in with your Google account to return securely to the CineVault Android app.</p>
+
+    <button type="button" class="btn-google" id="googleBtn">
+      <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true">
+        <path fill="#FFC107" d="M43.611 20.083H42V20H24v8h11.303c-1.649 4.657-6.08 8-11.303 8-6.627 0-12-5.373-12-12s5.373-12 12-12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 12.955 4 4 12.955 4 24s8.955 20 20 20 20-8.955 20-20c0-1.341-.138-2.65-.389-3.917z"/>
+        <path fill="#FF3D00" d="M6.306 14.691l6.571 4.819C14.655 15.108 18.961 12 24 12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 16.318 4 9.656 8.337 6.306 14.691z"/>
+        <path fill="#4CAF50" d="M24 44c5.166 0 9.86-1.977 13.409-5.192l-6.19-5.238A11.91 11.91 0 0 1 24 36c-5.202 0-9.619-3.317-11.283-7.946l-6.522 5.025C9.505 39.556 16.227 44 24 44z"/>
+        <path fill="#1976D2" d="M43.611 20.083H42V20H24v8h11.303a12.04 12.04 0 0 1-4.087 5.571l.003-.002 6.19 5.238C36.971 39.205 44 34 44 24c0-1.341-.138-2.65-.389-3.917z"/>
+      </svg>
+      Continue with Google
+    </button>
+
+    <a class="btn-open" id="openAppBtn" href="cinevault://auth">Open CineVault App</a>
+    <div class="status" id="statusBox" role="alert"></div>
+    <a class="btn-cancel" href="cinevault://auth?cancelled=1">Cancel &amp; return to app</a>
+  </div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+  import {
+    getAuth,
+    GoogleAuthProvider,
+    signInWithPopup,
+    signInWithRedirect,
+    getRedirectResult
+  } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+
+  const FIREBASE_CONFIG = {
+    apiKey: "AIzaSyBXbtBNAie8rAWEOYqJ6Ff5--F_2pZhXG4",
+    authDomain: "cinevault-bd449.firebaseapp.com",
+    projectId: "cinevault-bd449",
+    storageBucket: "cinevault-bd449.firebasestorage.app",
+    messagingSenderId: "974050580946",
+    appId: "1:974050580946:web:62c6a55ea7f077618cd00b"
+  };
+
+  const app = initializeApp(FIREBASE_CONFIG);
+  const auth = getAuth(app);
+  const googleBtn = document.getElementById("googleBtn");
+  const openAppBtn = document.getElementById("openAppBtn");
+  const statusBox = document.getElementById("statusBox");
+  const subText = document.getElementById("subText");
+
+  const params = new URLSearchParams(window.location.search);
+  const incomingState = params.get("state") || "";
+  if (incomingState) {
+    try { sessionStorage.setItem("cv_oauth_state", incomingState); } catch (_) {}
+  }
+
+  function showStatus(msg, type = "info") {
+    statusBox.className = "status " + type;
+    statusBox.textContent = msg;
+  }
+
+  function finishWithCredential(result) {
+    const credential = GoogleAuthProvider.credentialFromResult(result);
+    const idToken = credential?.idToken || "";
+    const accessToken = credential?.accessToken || "";
+    let state = incomingState;
+    try { state = state || sessionStorage.getItem("cv_oauth_state") || ""; } catch (_) {}
+
+    if (!idToken && !accessToken) {
+      showStatus("Google did not return a sign-in token. Please try again.", "err");
+      googleBtn.disabled = false;
+      return;
+    }
+
+    const hash = new URLSearchParams();
+    if (idToken) hash.set("id_token", idToken);
+    if (accessToken) hash.set("access_token", accessToken);
+    if (state) hash.set("state", state);
+
+    const deepLink = "cinevault://auth#" + hash.toString();
+    openAppBtn.href = deepLink;
+    openAppBtn.style.display = "block";
+    googleBtn.style.display = "none";
+    subText.textContent = "Signed in! Returning you to CineVault…";
+    showStatus("✓ Signed in as " + (result.user?.email || "Google user") + ". Tap below if the app doesn't open automatically.", "ok");
+
+    // Clean sensitive token after saving into deep link target
+    try { sessionStorage.removeItem("cv_oauth_state"); } catch (_) {}
+    window.location.replace(deepLink);
+  }
+
+  // Handle redirect flow completion
+  (async () => {
+    try {
+      const redirectRes = await getRedirectResult(auth);
+      if (redirectRes && redirectRes.user) {
+        finishWithCredential(redirectRes);
+      }
+    } catch (err) {
+      showStatus((err && err.message ? err.message : "Google Sign-In failed").replace("Firebase: ", ""), "err");
+    }
+  })();
+
+  googleBtn.addEventListener("click", async () => {
+    googleBtn.disabled = true;
+    showStatus("Opening Google Sign-In…", "info");
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+
+    try {
+      // Popup works smoothly on most Android Chrome / Custom Tab sessions
+      const result = await signInWithPopup(auth, provider);
+      finishWithCredential(result);
+    } catch (err) {
+      const code = err?.code || "";
+      if (code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-this-environment") {
+        try {
+          await signInWithRedirect(auth, provider);
+        } catch (rErr) {
+          showStatus((rErr?.message || "Redirect failed").replace("Firebase: ", ""), "err");
+          googleBtn.disabled = false;
+        }
+      } else {
+        showStatus((err?.message || "Sign-In cancelled").replace("Firebase: ", ""), "err");
+        googleBtn.disabled = false;
+      }
+    }
+  });
+</script>
+</body>
+</html>

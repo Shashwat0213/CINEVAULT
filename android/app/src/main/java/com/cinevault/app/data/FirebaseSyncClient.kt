@@ -108,6 +108,68 @@ class FirebaseSyncClient {
         }
     }
 
+    suspend fun signInWithGoogle(idToken: String?, accessToken: String?): Result<AuthUser> = withContext(Dispatchers.IO) {
+        runCatching {
+            val postParts = mutableListOf<String>()
+            if (!idToken.isNullOrBlank()) {
+                postParts.add("id_token=${java.net.URLEncoder.encode(idToken, "UTF-8")}")
+            }
+            if (!accessToken.isNullOrBlank()) {
+                postParts.add("access_token=${java.net.URLEncoder.encode(accessToken, "UTF-8")}")
+            }
+            if (postParts.isEmpty()) error("Missing Google credential token.")
+            postParts.add("providerId=google.com")
+
+            val payload = JsonObject().apply {
+                addProperty("postBody", postParts.joinToString("&"))
+                addProperty("requestUri", CineVaultConfig.GOOGLE_AUTH_BRIDGE_URL)
+                addProperty("returnIdpCredential", true)
+                addProperty("returnSecureToken", true)
+            }
+            val url = "https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=$apiKey"
+            val req = Request.Builder().url(url).post(payload.toString().toRequestBody(jsonType)).build()
+            val user = client.newCall(req).execute().use { res ->
+                val text = res.body?.string().orEmpty()
+                val obj = JsonParser.parseString(text).asJsonObject
+                if (!res.isSuccessful) error(friendlyAuthError(extractError(obj)))
+                val email = obj.get("email")?.asString.orEmpty()
+                AuthUser(
+                    uid = obj.get("localId").asString,
+                    email = email,
+                    displayName = obj.get("displayName")?.asString?.ifBlank {
+                        obj.get("fullName")?.asString ?: email.substringBefore("@")
+                    } ?: email.substringBefore("@"),
+                    photoUrl = obj.get("photoUrl")?.asString.orEmpty(),
+                    idToken = obj.get("idToken").asString,
+                    refreshToken = obj.get("refreshToken").asString,
+                    expiresAt = System.currentTimeMillis() + (obj.get("expiresIn")?.asLong ?: 3600L) * 1000L
+                )
+            }
+            upsertUserProfile(user)
+            user
+        }
+    }
+
+    private fun upsertUserProfile(user: AuthUser) {
+        runCatching {
+            val plain = JsonObject().apply {
+                addProperty("uid", user.uid)
+                addProperty("email", user.email)
+                addProperty("displayName", user.displayName)
+                addProperty("photoURL", user.photoUrl)
+                addProperty("role", "user")
+            }
+            val bodyObj = JsonObject().apply { add("fields", jsonObjectToFields(plain)) }
+            val url = "https://firestore.googleapis.com/v1/projects/$projectId/databases/(default)/documents/users/${user.uid}?updateMask.fieldPaths=uid&updateMask.fieldPaths=email&updateMask.fieldPaths=displayName&updateMask.fieldPaths=photoURL&updateMask.fieldPaths=role"
+            val req = Request.Builder()
+                .url(url)
+                .header("Authorization", "Bearer ${user.idToken}")
+                .patch(bodyObj.toString().toRequestBody(jsonType))
+                .build()
+            client.newCall(req).execute().close()
+        }
+    }
+
     suspend fun sendPasswordReset(email: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val payload = JsonObject().apply {

@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">CineVault</string>
+    <string name="shortcut_search">Search</string>
+    <string name="shortcut_random">Random Pick</string>
+    <string name="shortcut_vault">My Vault</string>
 </resources>

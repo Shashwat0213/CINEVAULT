@@ -3,9 +3,11 @@ package com.cinevault.app.ui.components
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -19,9 +21,16 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -534,3 +543,143 @@ fun MovieFormDialog(
         }
     }
 }
+
+@Composable
+fun rememberCineHaptics(enabled: Boolean): () -> Unit {
+    val haptics = LocalHapticFeedback.current
+    return remember(enabled, haptics) {
+        {
+            if (enabled) {
+                runCatching { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+            }
+        }
+    }
+}
+
+@Composable
+fun CinemaBackdrop(modifier: Modifier = Modifier) {
+    val p = LocalCinePalette.current
+    Canvas(
+        modifier = modifier
+            .fillMaxSize()
+            .background(p.bg)
+    ) {
+        val alphaScale = if (p.isDark) 1f else 0.45f
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(p.accent.copy(alpha = 0.16f * alphaScale), Color.Transparent),
+                center = Offset(size.width * 0.10f, size.height * 0.04f),
+                radius = size.width * 0.95f
+            )
+        )
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(p.primary.copy(alpha = 0.12f * alphaScale), Color.Transparent),
+                center = Offset(size.width * 0.92f, size.height * 0.12f),
+                radius = size.width * 0.85f
+            )
+        )
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(Color(0xFFEC4899).copy(alpha = 0.09f * alphaScale), Color.Transparent),
+                center = Offset(size.width * 0.50f, size.height * 0.98f),
+                radius = size.width * 0.90f
+            )
+        )
+    }
+}
+
+@Composable
+fun GoogleLogoIcon(size: Dp = 20.dp) {
+    Canvas(modifier = Modifier.size(size)) {
+        val scale = this.size.minDimension / 48f
+        val p1 = PathParser().parsePathString(
+            "M43.611 20.083H42V20H24v8h11.303c-1.649 4.657-6.08 8-11.303 8-6.627 0-12-5.373-12-12s5.373-12 12-12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 12.955 4 4 12.955 4 24s8.955 20 20 20 20-8.955 20-20c0-1.341-.138-2.65-.389-3.917z"
+        ).toPath()
+        val p2 = PathParser().parsePathString(
+            "M6.306 14.691l6.571 4.819C14.655 15.108 18.961 12 24 12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 16.318 4 9.656 8.337 6.306 14.691z"
+        ).toPath()
+        val p3 = PathParser().parsePathString(
+            "M24 44c5.166 0 9.86-1.977 13.409-5.192l-6.19-5.238A11.91 11.91 0 0 1 24 36c-5.202 0-9.619-3.317-11.283-7.946l-6.522 5.025C9.505 39.556 16.227 44 24 44z"
+        ).toPath()
+        val p4 = PathParser().parsePathString(
+            "M43.611 20.083H42V20H24v8h11.303a12.04 12.04 0 0 1-4.087 5.571l.003-.002 6.19 5.238C36.971 39.205 44 34 44 24c0-1.341-.138-2.65-.389-3.917z"
+        ).toPath()
+
+        val mat = android.graphics.Matrix().apply { setScale(scale, scale) }
+        listOf(
+            p1 to Color(0xFFFFC107),
+            p2 to Color(0xFFFF3D00),
+            p3 to Color(0xFF4CAF50),
+            p4 to Color(0xFF1976D2)
+        ).forEach { (path, color) ->
+            path.asAndroidPath().transform(mat)
+            drawPath(path = path, color = color)
+        }
+    }
+}
+
+@Composable
+fun FullscreenPosterDialog(
+    posterUrl: String,
+    title: String,
+    onDismiss: () -> Unit
+) {
+    var scale by remember { mutableFloatStateOf(1f) }
+    var offset by remember { mutableStateOf(Offset.Zero) }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.94f))
+                .pointerInput(Unit) {
+                    detectTransformGestures { _, pan, zoom, _ ->
+                        val nextScale = (scale * zoom).coerceIn(1f, 4f)
+                        scale = nextScale
+                        offset = if (nextScale > 1f) offset + pan else Offset.Zero
+                    }
+                }
+        ) {
+            AsyncImage(
+                model = posterUrl,
+                contentDescription = title,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp)
+                    .graphicsLayer(
+                        scaleX = scale,
+                        scaleY = scale,
+                        translationX = offset.x,
+                        translationY = offset.y
+                    )
+            )
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(16.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.6f))
+            ) {
+                Icon(Icons.Rounded.Close, contentDescription = "Close poster", tint = Color.White)
+            }
+            Text(
+                text = "Pinch to zoom • $title",
+                color = Color.White.copy(alpha = 0.78f),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 20.dp)
+            )
+        }
+    }
+}
+

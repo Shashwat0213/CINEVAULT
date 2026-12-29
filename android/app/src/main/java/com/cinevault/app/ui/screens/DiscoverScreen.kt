@@ -88,7 +88,7 @@ fun DiscoverScreen(
     val totalHours = state.vault.filter { it.status == "watched" }.sumOf { it.runtime } / 60
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize().background(p.bg),
+        modifier = Modifier.fillMaxSize().background(Color.Transparent),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 100.dp),
         verticalArrangement = Arrangement.spacedBy(22.dp)
     ) {
@@ -106,8 +106,8 @@ fun DiscoverScreen(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(44.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .border(1.dp, p.primary.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(13.dp))
+                            .border(1.dp, p.primary.copy(alpha = 0.48f), RoundedCornerShape(13.dp))
                     )
                     Column {
                         Text("CINEVAULT", color = p.primary, fontWeight = FontWeight.Black, fontSize = 20.sp, letterSpacing = 1.6.sp)
@@ -118,20 +118,29 @@ fun DiscoverScreen(
                     TmdbStatusPill(state.tmdbStatus, onClick = onRetryTmdb)
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(38.dp)
                             .clip(CircleShape)
                             .background(p.surface)
-                            .border(1.dp, if (state.authUser != null) p.success.copy(alpha = 0.6f) else p.border, CircleShape)
+                            .border(1.5.dp, if (state.authUser != null) p.success.copy(alpha = 0.7f) else p.border, CircleShape)
                             .clickable { onOpenAuth() },
                         contentAlignment = Alignment.Center
                     ) {
-                        if (state.authUser != null) {
+                        val user = state.authUser
+                        if (user != null) {
                             Text(
-                                state.authUser.displayName.take(1).uppercase(),
+                                user.displayName.take(1).uppercase().ifBlank { "U" },
                                 color = p.primary,
                                 fontWeight = FontWeight.Black,
                                 fontSize = 14.sp
                             )
+                            if (user.photoUrl.isNotBlank()) {
+                                coil.compose.AsyncImage(
+                                    model = user.photoUrl,
+                                    contentDescription = user.displayName,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize().clip(CircleShape)
+                                )
+                            }
                         } else {
                             Icon(Icons.Rounded.CloudOff, contentDescription = "Sync", tint = p.textDim, modifier = Modifier.size(18.dp))
                         }

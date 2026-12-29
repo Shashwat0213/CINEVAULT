@@ -51,7 +51,7 @@ fun SearchScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(p.bg)
+            .background(Color.Transparent)
             .padding(horizontal = 16.dp)
     ) {
         Spacer(Modifier.height(14.dp))

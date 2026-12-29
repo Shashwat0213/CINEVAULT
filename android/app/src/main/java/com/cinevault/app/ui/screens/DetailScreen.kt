@@ -1,5 +1,10 @@
 package com.cinevault.app.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
+import androidx.core.content.ContextCompat
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,7 +64,19 @@ fun DetailScreen(
     var showCollectionSheet by remember { mutableStateOf(false) }
     var showAddEpisodesDialog by remember { mutableStateOf(false) }
     var ratingEpisodeIdx by remember { mutableStateOf<Int?>(null) }
+    var showPosterFullscreen by remember { mutableStateOf(false) }
     var noteDraft by remember(movie.id) { mutableStateOf(movie.notes) }
+    val haptic = rememberCineHaptics(state.settings.hapticsEnabled)
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            WatchReminderHelper.scheduleTonightReminder(context, movie.title)
+            vm.notify("🔔 Reminder set for \"${movie.title}\" tonight!")
+        } else {
+            vm.notify("Notification permission denied", isError = true)
+        }
+    }
     var revealedSpoilers by remember(movie.id) { mutableStateOf(setOf<String>()) }
     val collapsedSeasons = remember(movie.id) {
         mutableStateMapOf<Int, Boolean>().apply {
@@ -73,7 +91,7 @@ fun DetailScreen(
     val loadingProviders = movie.id in state.loadingProvidersFor
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize().background(p.bg),
+        modifier = Modifier.fillMaxSize().background(Color.Transparent),
         contentPadding = PaddingValues(bottom = 80.dp)
     ) {
         // Backdrop Hero
@@ -119,6 +137,7 @@ fun DetailScreen(
                             .height(152.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .border(1.5.dp, p.primary.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                            .clickable(enabled = movie.poster.isNotBlank()) { showPosterFullscreen = true }
                     )
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(movie.title, color = p.text, fontSize = 21.sp, fontWeight = FontWeight.Black, maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -180,12 +199,23 @@ fun DetailScreen(
                 // Quick Actions Grid
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ActionPill(
-                        label = if (movie.favorite) "Favorited" else "Favorite",
+                        label = if (movie.favorite) "Liked" else "Fav",
                         icon = if (movie.favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                         tint = if (movie.favorite) Color(0xFFFF4D6D) else p.text,
                         modifier = Modifier.weight(1f)
-                    ) { vm.toggleFavorite(movie.id) }
-                    ActionPill("List", Icons.Rounded.PlaylistAdd, p.primary, Modifier.weight(1f)) { showCollectionSheet = true }
+                    ) { haptic(); vm.toggleFavorite(movie.id) }
+                    ActionPill("List", Icons.Rounded.PlaylistAdd, p.primary, Modifier.weight(1f)) { haptic(); showCollectionSheet = true }
+                    ActionPill("Remind", Icons.Rounded.NotificationsActive, p.accent, Modifier.weight(1f)) {
+                        haptic()
+                        val needsPerm = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                        if (needsPerm) {
+                            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            WatchReminderHelper.scheduleTonightReminder(context, movie.title)
+                            vm.notify("🔔 Reminder set for \"${movie.title}\" tonight!")
+                        }
+                    }
                     ActionPill("Share", Icons.Rounded.Share, p.text, Modifier.weight(1f)) {
                         val txt = buildString {
                             append("🎬 ${movie.title} (${movie.year})")
@@ -571,6 +601,14 @@ fun DetailScreen(
                 confirmButton = { TextButton(onClick = { ratingEpisodeIdx = null }) { Text("Close") } }
             )
         }
+    }
+
+    if (showPosterFullscreen && movie.poster.isNotBlank()) {
+        FullscreenPosterDialog(
+            posterUrl = movie.poster,
+            title = movie.title,
+            onDismiss = { showPosterFullscreen = false }
+        )
     }
 }
 

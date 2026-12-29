@@ -61,6 +61,13 @@ data class VaultUiState(
     val authMessageIsError: Boolean = false,
     // Import
     val pendingImport: ImportSummary? = null,
+    // Network & In-App Updater
+    val isOnline: Boolean = true,
+    val updateInfo: AppUpdateInfo? = null,
+    val isCheckingUpdate: Boolean = false,
+    val isDownloadingUpdate: Boolean = false,
+    val updateProgress: Float = 0f,
+    val needsInstallPermission: Boolean = false,
     // Snackbar/Toast
     val toast: ToastMessage? = null
 ) {
@@ -115,18 +122,30 @@ class CineVaultViewModel(app: Application) : AndroidViewModel(app) {
     private val store = CineVaultStore(app)
     private val tmdb = TmdbClient()
     private val firebase = FirebaseSyncClient()
+    private val updater = AppUpdater(app)
 
     private val _state = MutableStateFlow(VaultUiState())
     val state: StateFlow<VaultUiState> = _state.asStateFlow()
 
     private var vaultUpdatedAt: Long = 0L
     private var lastUid: String? = null
+    private var pendingGoogleState: String? = null
     private var searchJob: Job? = null
     private var searchSeq: Long = 0L
     private var cloudSaveJob: Job? = null
     private val tone by lazy { runCatching { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 28) }.getOrNull() }
 
     init {
+        viewModelScope.launch {
+            NetworkMonitor.observeOnline(app).collect { online ->
+                val wasOffline = !_state.value.isOnline
+                _state.update { it.copy(isOnline = online) }
+                if (online && wasOffline && _state.value.loaded) {
+                    prewarmAndLoadUpcoming()
+                    if (_state.value.authUser != null) syncWithCloud(pullFirst = true)
+                }
+            }
+        }
         viewModelScope.launch {
             val loaded = store.load()
             vaultUpdatedAt = loaded.vaultUpdatedAt
@@ -148,6 +167,7 @@ class CineVaultViewModel(app: Application) : AndroidViewModel(app) {
             }
             prewarmAndLoadUpcoming()
             loaded.authUser?.let { syncWithCloud(pullFirst = true) }
+            checkForUpdates(silent = true)
         }
     }
 
@@ -155,6 +175,8 @@ class CineVaultViewModel(app: Application) : AndroidViewModel(app) {
         if (!_state.value.settings.soundEnabled) return
         runCatching { tone?.startTone(type, 55) }
     }
+
+    fun notify(text: String, isError: Boolean = false) = showToast(text, isError)
 
     private fun showToast(text: String, isError: Boolean = false, undoAction: (() -> Unit)? = null) {
         _state.update { it.copy(toast = ToastMessage(text = text, isError = isError, undoAction = undoAction)) }
@@ -748,6 +770,13 @@ class CineVaultViewModel(app: Application) : AndroidViewModel(app) {
         showToast(if (next) "🔊 Sound On" else "🔇 Sound Off")
     }
 
+    fun toggleHaptics() {
+        val next = !_state.value.settings.hapticsEnabled
+        _state.update { it.copy(settings = it.settings.copy(hapticsEnabled = next)) }
+        persistAndSync(markDataChanged = false)
+        showToast(if (next) "📳 Haptics On" else "Haptics Off")
+    }
+
     // ---- Backup Export / Import ----
     fun buildExportJson(): String {
         val s = _state.value
@@ -849,6 +878,102 @@ class CineVaultViewModel(app: Application) : AndroidViewModel(app) {
                 }
         }
     }
+
+    fun prepareGoogleAuthUrl(): String {
+        val nonce = UUID.randomUUID().toString().replace("-", "")
+        pendingGoogleState = nonce
+        _state.update { it.copy(authBusy = true, authMessage = null) }
+        return "${CineVaultConfig.GOOGLE_AUTH_BRIDGE_URL}?state=$nonce"
+    }
+
+    fun onGoogleAuthCancelled() {
+        pendingGoogleState = null
+        _state.update { it.copy(authBusy = false, authMessage = "Google sign-in cancelled.", authMessageIsError = true) }
+    }
+
+    fun completeGoogleSignIn(idToken: String?, accessToken: String?, returnedState: String?, onDone: () -> Unit = {}) {
+        val expected = pendingGoogleState
+        if (expected != null && !returnedState.isNullOrBlank() && returnedState != expected) {
+            pendingGoogleState = null
+            _state.update {
+                it.copy(authBusy = false, authMessage = "Security check failed. Please try Google Sign-In again.", authMessageIsError = true)
+            }
+            return
+        }
+        pendingGoogleState = null
+        viewModelScope.launch {
+            _state.update { it.copy(authBusy = true, authMessage = null) }
+            firebase.signInWithGoogle(idToken, accessToken)
+                .onSuccess { user ->
+                    handleUserSignedIn(user)
+                    showToast("✓ Signed in with Google!")
+                    onDone()
+                }
+                .onFailure { err ->
+                    _state.update {
+                        it.copy(
+                            authBusy = false,
+                            authMessage = err.message ?: "Google Sign-In failed.",
+                            authMessageIsError = true
+                        )
+                    }
+                    showToast(err.message ?: "Google Sign-In failed", isError = true)
+                }
+        }
+    }
+
+    // ---- In-App Updater (GitHub Releases) ----
+    fun checkForUpdates(silent: Boolean = false) {
+        if (_state.value.isCheckingUpdate) return
+        viewModelScope.launch {
+            _state.update { it.copy(isCheckingUpdate = true) }
+            updater.checkForUpdates()
+                .onSuccess { info ->
+                    _state.update { it.copy(updateInfo = info, isCheckingUpdate = false) }
+                    if (info.isUpdateAvailable) {
+                        showToast("⬆️ Update v${info.latestVersion} available!")
+                    } else if (!silent) {
+                        showToast("✓ You're on the latest version (v${info.currentVersion})")
+                    }
+                }
+                .onFailure { err ->
+                    _state.update { it.copy(isCheckingUpdate = false) }
+                    if (!silent) {
+                        showToast(err.message ?: "Could not check updates", isError = true)
+                    }
+                }
+        }
+    }
+
+    fun downloadAndInstallUpdate() {
+        val info = _state.value.updateInfo ?: return
+        if (info.downloadUrl.isBlank()) {
+            showToast("APK asset not found in release. Opening release page…", isError = true)
+            return
+        }
+        if (!updater.canRequestPackageInstalls()) {
+            _state.update { it.copy(needsInstallPermission = true) }
+            showToast("Allow \"Install unknown apps\" for CineVault, then tap Update again.")
+            updater.openUnknownSourcesSettings()
+            return
+        }
+        _state.update { it.copy(isDownloadingUpdate = true, updateProgress = 0f, needsInstallPermission = false) }
+        viewModelScope.launch {
+            updater.downloadAndInstallApk(
+                downloadUrl = info.downloadUrl,
+                versionLabel = info.latestVersion,
+                onProgress = { pct -> _state.update { it.copy(updateProgress = pct) } }
+            ).onSuccess {
+                _state.update { it.copy(isDownloadingUpdate = false, updateProgress = 1f) }
+                showToast("✓ Installer opened for v${info.latestVersion}")
+            }.onFailure { err ->
+                _state.update { it.copy(isDownloadingUpdate = false, updateProgress = 0f) }
+                showToast(err.message ?: "Update download failed", isError = true)
+            }
+        }
+    }
+
+    fun clearInstallPermissionHint() = _state.update { it.copy(needsInstallPermission = false) }
 
     fun forgotPassword(email: String) {
         val clean = email.trim()

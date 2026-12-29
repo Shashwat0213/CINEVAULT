@@ -1,9 +1,21 @@
 package com.cinevault.app
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.browser.customtabs.CustomTabColorSchemeParams
+import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -14,9 +26,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -30,21 +43,34 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.cinevault.app.data.AccentTheme
 import com.cinevault.app.data.ImportSummary
+import com.cinevault.app.ui.components.CinemaBackdrop
 import com.cinevault.app.ui.components.MovieFormDialog
+import com.cinevault.app.ui.components.rememberCineHaptics
+import com.cinevault.app.ui.components.safeOpenUrl
 import com.cinevault.app.ui.screens.*
 import com.cinevault.app.ui.theme.CineVaultTheme
 import com.cinevault.app.ui.theme.LocalCinePalette
 import com.cinevault.app.ui.theme.stringsFor
 import com.cinevault.app.viewmodel.CineVaultViewModel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 
 class MainActivity : ComponentActivity() {
+    private val pendingDeepLink = MutableStateFlow<Uri?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        intent?.data?.let { pendingDeepLink.value = it }
         setContent {
-            CineVaultApp()
+            CineVaultApp(pendingDeepLink = pendingDeepLink)
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.data?.let { pendingDeepLink.value = it }
     }
 }
 
@@ -54,14 +80,32 @@ private data class NavTab(
     val icon: ImageVector
 )
 
+private fun parseFragmentParams(fragment: String?): Map<String, String> {
+    if (fragment.isNullOrBlank()) return emptyMap()
+    return fragment.split("&").mapNotNull { pair ->
+        val idx = pair.indexOf('=')
+        if (idx <= 0) null else {
+            val k = Uri.decode(pair.substring(0, idx))
+            val v = Uri.decode(pair.substring(idx + 1))
+            k to v
+        }
+    }.toMap()
+}
+
 @Composable
-private fun CineVaultApp(vm: CineVaultViewModel = viewModel()) {
+private fun CineVaultApp(
+    pendingDeepLink: MutableStateFlow<Uri?>,
+    vm: CineVaultViewModel = viewModel()
+) {
     val state by vm.state.collectAsState()
+    val deepLink by pendingDeepLink.collectAsState()
     val accent = AccentTheme.fromKey(state.settings.accent)
     val strings = stringsFor(state.settings.language)
+    val context = LocalContext.current
 
     CineVaultTheme(accent = accent, lightMode = state.settings.lightMode) {
         val p = LocalCinePalette.current
+        val haptic = rememberCineHaptics(state.settings.hapticsEnabled)
         val navController = rememberNavController()
         val snackbarHostState = remember { SnackbarHostState() }
         val backStackEntry by navController.currentBackStackEntryAsState()
@@ -79,6 +123,72 @@ private fun CineVaultApp(vm: CineVaultViewModel = viewModel()) {
             NavTab("lists", strings.lists, Icons.Rounded.Bookmarks),
             NavTab("profile", strings.profile, Icons.Rounded.Person)
         )
+
+        fun navigateTab(route: String) {
+            navController.navigate(route) {
+                popUpTo(navController.graph.findStartDestination().id) {
+                    saveState = true
+                }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+
+        fun openMovie(movieId: String) {
+            navController.navigate("detail/$movieId")
+        }
+
+        fun openGoogleAuthInBrowser() {
+            val url = vm.prepareGoogleAuthUrl()
+            val uri = Uri.parse(url)
+            runCatching {
+                val colors = CustomTabColorSchemeParams.Builder()
+                    .setToolbarColor(Color(0xFF08060F).toArgb())
+                    .build()
+                val customTabs = CustomTabsIntent.Builder()
+                    .setDefaultColorSchemeParams(colors)
+                    .setShowTitle(true)
+                    .build()
+                customTabs.launchUrl(context, uri)
+            }.onFailure {
+                safeOpenUrl(context, url)
+            }
+        }
+
+        // Handle Google OAuth callback & home-screen app shortcuts
+        LaunchedEffect(deepLink, state.loaded) {
+            val uri = deepLink ?: return@LaunchedEffect
+            if (!state.loaded) return@LaunchedEffect
+            pendingDeepLink.value = null
+            when (uri.host) {
+                "auth" -> {
+                    if (uri.getQueryParameter("cancelled") == "1") {
+                        vm.onGoogleAuthCancelled()
+                        showAuthDialog = true
+                        return@LaunchedEffect
+                    }
+                    val frag = parseFragmentParams(uri.fragment)
+                    val idToken = frag["id_token"] ?: uri.getQueryParameter("id_token")
+                    val accessToken = frag["access_token"] ?: uri.getQueryParameter("access_token")
+                    val returnedState = frag["state"] ?: uri.getQueryParameter("state")
+                    if (!idToken.isNullOrBlank() || !accessToken.isNullOrBlank()) {
+                        vm.completeGoogleSignIn(idToken, accessToken, returnedState) {
+                            showAuthDialog = false
+                        }
+                    } else {
+                        vm.onGoogleAuthCancelled()
+                        showAuthDialog = true
+                    }
+                }
+                "shortcut" -> {
+                    when (uri.lastPathSegment) {
+                        "search" -> navigateTab("search")
+                        "vault" -> navigateTab("vault")
+                        "random" -> vm.pickRandom()?.let { openMovie(it.id) } ?: navigateTab("vault")
+                    }
+                }
+            }
+        }
 
         // Drive SnackbarHost from ViewModel toast events (5s Undo support)
         LaunchedEffect(state.toast?.id) {
@@ -101,219 +211,262 @@ private fun CineVaultApp(vm: CineVaultViewModel = viewModel()) {
             localNote = null
         }
 
-        fun navigateTab(route: String) {
-            navController.navigate(route) {
-                popUpTo(navController.graph.findStartDestination().id) {
-                    saveState = true
-                }
-                launchSingleTop = true
-                restoreState = true
-            }
-        }
+        Box(modifier = Modifier.fillMaxSize()) {
+            // Website-matched ambient cinema radial-gradient background
+            CinemaBackdrop()
 
-        fun openMovie(movieId: String) {
-            navController.navigate("detail/$movieId")
-        }
-
-        Scaffold(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(p.bg),
-            containerColor = p.bg,
-            snackbarHost = {
-                SnackbarHost(hostState = snackbarHostState) { data ->
-                    val isError = state.toast?.isError == true
-                    Snackbar(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        containerColor = if (isError) p.danger else p.surfaceHigh,
-                        contentColor = if (isError) Color.White else p.text,
-                        actionColor = p.primary,
-                        shape = RoundedCornerShape(14.dp),
-                        snackbarData = data
-                    )
-                }
-            },
-            bottomBar = {
-                if (showBottomBar) {
-                    Surface(
-                        color = p.bgElevated.copy(alpha = 0.96f),
-                        tonalElevation = 8.dp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(width = 0.5.dp, color = p.border)
-                    ) {
-                        NavigationBar(
-                            containerColor = Color.Transparent,
-                            tonalElevation = 0.dp,
-                            modifier = Modifier.navigationBarsPadding()
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = Color.Transparent,
+                snackbarHost = {
+                    SnackbarHost(hostState = snackbarHostState) { data ->
+                        val isError = state.toast?.isError == true
+                        Snackbar(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            containerColor = if (isError) p.danger else p.surfaceHigh,
+                            contentColor = if (isError) Color.White else p.text,
+                            actionColor = p.primary,
+                            shape = RoundedCornerShape(14.dp),
+                            snackbarData = data
+                        )
+                    }
+                },
+                bottomBar = {
+                    if (showBottomBar) {
+                        Surface(
+                            color = p.bgElevated.copy(alpha = 0.94f),
+                            tonalElevation = 8.dp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(width = 0.5.dp, color = p.border)
                         ) {
-                            tabs.forEach { tab ->
-                                val selected = currentRoute == tab.route
-                                NavigationBarItem(
-                                    selected = selected,
-                                    onClick = { navigateTab(tab.route) },
-                                    icon = {
-                                        Icon(
-                                            tab.icon,
-                                            contentDescription = tab.label,
-                                            modifier = Modifier.size(22.dp)
+                            NavigationBar(
+                                containerColor = Color.Transparent,
+                                tonalElevation = 0.dp,
+                                modifier = Modifier.navigationBarsPadding()
+                            ) {
+                                tabs.forEach { tab ->
+                                    val selected = currentRoute == tab.route
+                                    NavigationBarItem(
+                                        selected = selected,
+                                        onClick = {
+                                            haptic()
+                                            navigateTab(tab.route)
+                                        },
+                                        icon = {
+                                            Icon(
+                                                tab.icon,
+                                                contentDescription = tab.label,
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                        },
+                                        label = {
+                                            Text(
+                                                tab.label,
+                                                fontSize = 10.sp,
+                                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
+                                                maxLines = 1
+                                            )
+                                        },
+                                        colors = NavigationBarItemDefaults.colors(
+                                            selectedIconColor = Color(0xFF0A0614),
+                                            selectedTextColor = p.primary,
+                                            indicatorColor = p.primary,
+                                            unselectedIconColor = p.textDim,
+                                            unselectedTextColor = p.textMute
                                         )
-                                    },
-                                    label = {
-                                        Text(
-                                            tab.label,
-                                            fontSize = 10.sp,
-                                            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
-                                            maxLines = 1
-                                        )
-                                    },
-                                    colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = Color(0xFF0A0614),
-                                        selectedTextColor = p.primary,
-                                        indicatorColor = p.primary,
-                                        unselectedIconColor = p.textDim,
-                                        unselectedTextColor = p.textMute
                                     )
-                                )
+                                }
                             }
                         }
                     }
                 }
-            }
-        ) { innerPadding ->
-            if (!state.loaded) {
-                Box(
+            ) { innerPadding ->
+                Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding)
-                        .background(p.bg),
-                    contentAlignment = Alignment.Center
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    // Live Offline Banner (just like the website)
+                    AnimatedVisibility(
+                        visible = state.loaded && !state.isOnline,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut()
                     ) {
-                        CircularProgressIndicator(color = p.primary)
-                        Text("Loading CineVault…", color = p.textDim, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            } else {
-                NavHost(
-                    navController = navController,
-                    startDestination = "discover",
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                ) {
-                    composable("discover") {
-                        DiscoverScreen(
-                            state = state,
-                            strings = strings,
-                            onOpenMovie = ::openMovie,
-                            onGoSearch = { navigateTab("search") },
-                            onGoVault = { navigateTab("vault") },
-                            onRandomPick = {
-                                vm.pickRandom()?.let { openMovie(it.id) }
-                            },
-                            onRetryTmdb = { vm.prewarmAndLoadUpcoming() },
-                            onSearchTitle = { query ->
-                                vm.updateSearchQuery(query)
-                                navigateTab("search")
-                            },
-                            onOpenAuth = {
-                                vm.clearAuthMessage()
-                                showAuthDialog = true
-                            }
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(p.danger.copy(alpha = 0.92f))
+                                .padding(horizontal = 16.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                Icons.Rounded.WifiOff,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                "Offline mode • Showing your saved local vault",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
 
-                    composable("search") {
-                        SearchScreen(
-                            state = state,
-                            strings = strings,
-                            onQueryChange = vm::updateSearchQuery,
-                            onTypeFilterChange = vm::setSearchTypeFilter,
-                            onAddOrOpen = { item ->
-                                val existing = state.vault.firstOrNull {
-                                    it.sourceId == item.sourceId ||
-                                        (it.title.equals(item.title, ignoreCase = true) && it.year == item.year)
-                                }
-                                if (existing != null) {
-                                    openMovie(existing.id)
+                    if (!state.loaded) {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Text(
+                                    "CINEVAULT",
+                                    color = p.primary,
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = 30.sp,
+                                    letterSpacing = 5.sp
+                                )
+                                LinearProgressIndicator(
+                                    modifier = Modifier.width(180.dp),
+                                    color = p.primary,
+                                    trackColor = p.surfaceHigh
+                                )
+                            }
+                        }
+                    } else {
+                        NavHost(
+                            navController = navController,
+                            startDestination = "discover",
+                            modifier = Modifier.fillMaxSize(),
+                            enterTransition = { fadeIn(tween(220)) + slideInHorizontally(tween(220)) { it / 16 } },
+                            exitTransition = { fadeOut(tween(180)) },
+                            popEnterTransition = { fadeIn(tween(200)) },
+                            popExitTransition = { fadeOut(tween(180)) + slideOutHorizontally(tween(200)) { it / 14 } }
+                        ) {
+                            composable("discover") {
+                                DiscoverScreen(
+                                    state = state,
+                                    strings = strings,
+                                    onOpenMovie = ::openMovie,
+                                    onGoSearch = { navigateTab("search") },
+                                    onGoVault = { navigateTab("vault") },
+                                    onRandomPick = {
+                                        haptic()
+                                        vm.pickRandom()?.let { openMovie(it.id) }
+                                    },
+                                    onRetryTmdb = { vm.prewarmAndLoadUpcoming() },
+                                    onSearchTitle = { query ->
+                                        vm.updateSearchQuery(query)
+                                        navigateTab("search")
+                                    },
+                                    onOpenAuth = {
+                                        vm.clearAuthMessage()
+                                        showAuthDialog = true
+                                    }
+                                )
+                            }
+
+                            composable("search") {
+                                SearchScreen(
+                                    state = state,
+                                    strings = strings,
+                                    onQueryChange = vm::updateSearchQuery,
+                                    onTypeFilterChange = vm::setSearchTypeFilter,
+                                    onAddOrOpen = { item ->
+                                        haptic()
+                                        val existing = state.vault.firstOrNull {
+                                            it.sourceId == item.sourceId ||
+                                                (it.title.equals(item.title, ignoreCase = true) && it.year == item.year)
+                                        }
+                                        if (existing != null) {
+                                            openMovie(existing.id)
+                                        } else {
+                                            vm.addFromSearchResult(item) { newId ->
+                                                openMovie(newId)
+                                            }
+                                        }
+                                    },
+                                    onRetryTmdb = { vm.prewarmAndLoadUpcoming() },
+                                    onOpenManualAdd = { showManualAddDialog = true }
+                                )
+                            }
+
+                            composable("vault") {
+                                VaultScreen(
+                                    state = state,
+                                    strings = strings,
+                                    onOpenMovie = ::openMovie,
+                                    onToggleFav = { id ->
+                                        haptic()
+                                        vm.toggleFavorite(id)
+                                    },
+                                    onSetFilter = vm::setVaultFilter,
+                                    onSetGenre = vm::setVaultGenreFilter,
+                                    onSetQuery = vm::setVaultQuery,
+                                    onSetSort = vm::setSortOption,
+                                    onSetViewMode = vm::setViewMode,
+                                    onClearCollection = vm::clearCollectionFilter,
+                                    onClearAllFilters = vm::clearAllFilters,
+                                    onOpenManualAdd = { showManualAddDialog = true }
+                                )
+                            }
+
+                            composable("lists") {
+                                ListsScreen(
+                                    state = state,
+                                    strings = strings,
+                                    onCreateCollection = vm::createCollection,
+                                    onDeleteCollection = vm::deleteCollection,
+                                    onOpenCollectionInVault = { name, ids ->
+                                        haptic()
+                                        vm.setCollectionFilter(name, ids)
+                                        navigateTab("vault")
+                                    },
+                                    onOpenMovie = ::openMovie
+                                )
+                            }
+
+                            composable("profile") {
+                                ProfileScreen(
+                                    state = state,
+                                    strings = strings,
+                                    vm = vm,
+                                    onOpenAuth = {
+                                        vm.clearAuthMessage()
+                                        showAuthDialog = true
+                                    },
+                                    onNotify = { localNote = it }
+                                )
+                            }
+
+                            composable(
+                                route = "detail/{movieId}",
+                                arguments = listOf(navArgument("movieId") { type = NavType.StringType })
+                            ) { entry ->
+                                val movieId = entry.arguments?.getString("movieId")
+                                val movie = state.vault.firstOrNull { it.id == movieId }
+                                if (movie != null) {
+                                    DetailScreen(
+                                        movie = movie,
+                                        state = state,
+                                        strings = strings,
+                                        vm = vm,
+                                        onBack = { navController.popBackStack() },
+                                        onOpenMovie = ::openMovie
+                                    )
                                 } else {
-                                    vm.addFromSearchResult(item) { newId ->
-                                        openMovie(newId)
+                                    LaunchedEffect(movieId) {
+                                        delay(50)
+                                        navController.popBackStack()
                                     }
                                 }
-                            },
-                            onRetryTmdb = { vm.prewarmAndLoadUpcoming() },
-                            onOpenManualAdd = { showManualAddDialog = true }
-                        )
-                    }
-
-                    composable("vault") {
-                        VaultScreen(
-                            state = state,
-                            strings = strings,
-                            onOpenMovie = ::openMovie,
-                            onToggleFav = vm::toggleFavorite,
-                            onSetFilter = vm::setVaultFilter,
-                            onSetGenre = vm::setVaultGenreFilter,
-                            onSetQuery = vm::setVaultQuery,
-                            onSetSort = vm::setSortOption,
-                            onSetViewMode = vm::setViewMode,
-                            onClearCollection = vm::clearCollectionFilter,
-                            onClearAllFilters = vm::clearAllFilters,
-                            onOpenManualAdd = { showManualAddDialog = true }
-                        )
-                    }
-
-                    composable("lists") {
-                        ListsScreen(
-                            state = state,
-                            strings = strings,
-                            onCreateCollection = vm::createCollection,
-                            onDeleteCollection = vm::deleteCollection,
-                            onOpenCollectionInVault = { name, ids ->
-                                vm.setCollectionFilter(name, ids)
-                                navigateTab("vault")
-                            },
-                            onOpenMovie = ::openMovie
-                        )
-                    }
-
-                    composable("profile") {
-                        ProfileScreen(
-                            state = state,
-                            strings = strings,
-                            vm = vm,
-                            onOpenAuth = {
-                                vm.clearAuthMessage()
-                                showAuthDialog = true
-                            },
-                            onNotify = { localNote = it }
-                        )
-                    }
-
-                    composable(
-                        route = "detail/{movieId}",
-                        arguments = listOf(navArgument("movieId") { type = NavType.StringType })
-                    ) { entry ->
-                        val movieId = entry.arguments?.getString("movieId")
-                        val movie = state.vault.firstOrNull { it.id == movieId }
-                        if (movie != null) {
-                            DetailScreen(
-                                movie = movie,
-                                state = state,
-                                strings = strings,
-                                vm = vm,
-                                onBack = { navController.popBackStack() },
-                                onOpenMovie = ::openMovie
-                            )
-                        } else {
-                            LaunchedEffect(movieId) {
-                                delay(50)
-                                navController.popBackStack()
                             }
                         }
                     }
@@ -341,6 +494,10 @@ private fun CineVaultApp(vm: CineVaultViewModel = viewModel()) {
                 },
                 onSignUp = { name, email, password ->
                     vm.signUp(name, email, password) { showAuthDialog = false }
+                },
+                onContinueWithGoogle = {
+                    haptic()
+                    openGoogleAuthInBrowser()
                 },
                 onForgotPassword = vm::forgotPassword,
                 onClearMessage = vm::clearAuthMessage
