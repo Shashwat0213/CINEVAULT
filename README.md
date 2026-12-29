@@ -87,3 +87,21 @@ cinevault/
     ├── features.js         # Ratings, collections, stats, achievements, calendar, share, filters
     └── silent-button.js    # Animated signup gateway button & auth modal UI
 ```
+
+## 📱 Native Android App (`android/`)
+
+CineVault now includes a full native **Android (Kotlin + Jetpack Compose)** app inside `android/`, sharing the exact same backend proxy, Firebase account, and JSON backup schema as the web app (no `google-services.json` required).
+
+### Highlights
+- **Custom Branding:** Generated CineVault logo + adaptive launcher icons (`mdpi` → `xxxhdpi`).
+- **5-Tab Cinema UI:** Discover, Search, Vault (`GRID` / `LIST` / `WALL`), Lists (Custom + Smart Playlists), and Profile.
+- **Full Feature Parity:** TMDB live search via Render proxy (with `/health` pre-warm, 10-min cache, and iTunes fallback), multi-season episode tracker with episode ratings, India watch providers + official platform search links, spoiler-safe reviews CRUD, auto-saving notes, 5-second Undo delete, 6 accent themes + Dark/Light mode, `EN`/`हिंदी` toggle, sound feedback, Watch Goals, 15 Achievements, Watch Calendar heatmap, Yearly Wrap-Up with native Share, and JSON Export/Import (Merge/Replace).
+- **Cloud Sync:** Firebase Auth & Firestore REST API (`users/{uid}/data/vault`) with Forgot Password and account isolation.
+
+### Build Debug APK
+```bash
+cd android
+gradle :app:assembleDebug
+```
+Output APK: `android/app/build/outputs/apk/debug/app-debug.apk` (minSdk 26 / Android 8.0+, targetSdk 35).
+
