@@ -9,7 +9,7 @@ on:
       tag:
         description: 'Release tag (e.g. v2.0.0)'
         required: true
-        default: 'v4.2.0'
+        default: 'v4.3.0'
 
 permissions:
   contents: write
@@ -63,19 +63,17 @@ jobs:
           TAG="${{ steps.prep.outputs.tag }}"
           APK="${{ steps.prep.outputs.apk }}"
           NOTES=$(cat <<'EOF'
-          ## 🎬 CineVault Android v4.2.0 — Premium Style, Modern Nav Dock & India Edition
+          ## 🎬 CineVault Android v4.3.0 — Premium Login, Preview Mode & Special Shows
 
           Download the attached **`.apk`** file below (Android **8.0+ / API 26–35**).
-          > **Note:** Because CI builds use an ephemeral debug keystore, if Android shows a conflicting signature message over an older version, uninstall the old APK once before installing `v4.2.0` (your Firebase cloud data stays safe).
+          > **Note:** Because CI builds use an ephemeral debug keystore, if Android shows a conflicting signature message over an older version, uninstall the old APK once before installing `v4.3.0` (your Firebase cloud data stays safe).
 
-          ### ✨ What's New in v4.2.0
-          - **Premium Refined Palette & Stylish Buttons:** Replaced flat all-sky-blue buttons with an **Apple TV+ / Linear-inspired obsidian + Royal Indigo-Violet gradient palette** (`#6366F1 → #8B5CF6`), warm cinema amber `★` ratings, frosted hairline-bordered chips, and sleek rounded **squircle header icon buttons**
-          - **Modern Pill-Dock Bottom Navigation:** Upgraded bottom bar to a crisp floating-feel rounded dock with smooth gradient active capsule and modern rounded icons
-          - **Tailored for Indian Movie & OTT Taste (`India Edition`):**
-            - **Auto-Sliding Banner Carousel** blends **Latest Hindi Movies**, **Pan-India hits** (*Bollywood + Telugu + Tamil + Malayalam + Kannada*), and **Popular Indian Web Series**
-            - Added dedicated **Popular Indian Series (OTT)** shelf alongside **Latest Hindi Movies** and **Your Watchlist** on Home
-            - **Trending in India** & **Upcoming India** feeds prioritized via TMDB `region=IN`
-          - **Zero Kotlin Warnings** & smooth AOT release performance
+          ### ✨ What's New in v4.3.0
+          - **Full-Screen Premium Login Page:** Replaced the plain login dialog with a dedicated cinema-style login screen featuring ambient obsidian glow, segmented **Sign In / Sign Up**, password show/hide toggle, native in-app email/password authentication, and an **official-style white `"Continue with Google"` button** with the 4-color Google `G` mark
+          - **Movie Preview Mode (No More Accidental Adds!):** Tapping any banner, poster, Hindi movie, web series, or search result now opens its **full Details page** (overview, cast, trailer, Where to Watch, Share Card) *without* auto-adding it to your Watchlist — tap **`Add to Watchlist`** or **`Mark Watched`** whenever you want!
+          - **Auto-Refreshing Latest Movies, Series & Special Shows:**
+            - Added a dedicated **Special Shows (`TOP RATED`)** shelf on Home and mixed it into the auto-sliding banner
+            - Lowered feed cache TTL to **5 minutes** and added **automatic background refresh** on resume (plus manual **Refresh** button on Home) so latest releases stay fresh automatically
           EOF
           )
           if gh release view "$TAG" > /dev/null 2>&1; then

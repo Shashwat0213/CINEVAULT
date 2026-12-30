@@ -81,7 +81,8 @@ fun HomeScreen(
     onOpenGuide: () -> Unit,
     onPickRandom: () -> Unit,
     onRefresh: () -> Unit,
-    onAddResult: (SearchResultItem, Boolean) -> Unit,
+    onOpenPreview: (SearchResultItem) -> Unit,
+    onQuickAdd: (SearchResultItem) -> Unit,
     onOpenDetail: (String) -> Unit,
     onIncrementEpisode: (String) -> Unit
 ) {
@@ -96,13 +97,15 @@ fun HomeScreen(
     }
     val hindiIds = remember(state.hindiMovies) { state.hindiMovies.mapNotNull { it.tmdbId }.toSet() }
     val seriesIds = remember(state.indianSeries) { state.indianSeries.mapNotNull { it.tmdbId }.toSet() }
+    val specialIds = remember(state.specialShows) { state.specialShows.mapNotNull { it.tmdbId }.toSet() }
 
-    // Auto-sliding banner prioritizes latest Hindi cinema, Pan-India hits & top Indian web series
-    val bannerItems = remember(state.hindiMovies, state.trendingMovies, state.indianSeries) {
-        val hi = state.hindiMovies.filter { it.backdrop.isNotBlank() || it.poster.isNotBlank() }.take(3)
+    // Auto-sliding banner blends Latest Hindi + Pan-India Hits + Indian Web Series + Special Shows
+    val bannerItems = remember(state.hindiMovies, state.trendingMovies, state.indianSeries, state.specialShows) {
+        val hi = state.hindiMovies.filter { it.backdrop.isNotBlank() || it.poster.isNotBlank() }.take(2)
         val ind = state.trendingMovies.filter { it.backdrop.isNotBlank() || it.poster.isNotBlank() }.take(2)
-        val ser = state.indianSeries.filter { it.backdrop.isNotBlank() || it.poster.isNotBlank() }.take(2)
-        (hi + ind + ser).distinctBy { "${it.type}-${it.tmdbId}" }.take(6)
+        val ser = state.indianSeries.filter { it.backdrop.isNotBlank() || it.poster.isNotBlank() }.take(1)
+        val sp = state.specialShows.filter { it.backdrop.isNotBlank() || it.poster.isNotBlank() }.take(2)
+        (hi + ind + ser + sp).distinctBy { "${it.type}-${it.tmdbId}" }.take(7)
     }
 
     LazyVerticalGrid(
@@ -215,6 +218,7 @@ fun HomeScreen(
                         val key = "${if (item.isSeries) "tv" else "m"}-${item.tmdbId}"
                         val inVault = key in vaultTmdbKeys
                         val badgeLabel = when {
+                            item.isSeries && item.tmdbId in specialIds -> "SPECIAL SHOW"
                             item.isSeries && item.tmdbId in seriesIds -> "INDIAN SERIES"
                             !item.isSeries && item.tmdbId in hindiIds -> "LATEST HINDI"
                             else -> "TRENDING IN INDIA"
@@ -225,7 +229,7 @@ fun HomeScreen(
                                 .clip(RoundedCornerShape(22.dp))
                                 .background(c.surfaceElevated)
                                 .border(1.dp, c.border, RoundedCornerShape(22.dp))
-                                .clickable { onAddResult(item, true) }
+                                .clickable { onOpenPreview(item) }
                         ) {
                             AsyncImage(
                                 model = item.backdrop.ifBlank { item.poster },
@@ -297,7 +301,7 @@ fun HomeScreen(
                                     icon = if (inVault) Icons.Rounded.Check else Icons.Rounded.Add,
                                     successStyle = inVault,
                                     height = 38.dp,
-                                    onClick = { onAddResult(item, inVault) }
+                                    onClick = { if (inVault) onOpenPreview(item) else onQuickAdd(item) }
                                 )
                             }
                         }
@@ -343,8 +347,8 @@ fun HomeScreen(
                                 rating = item.rating,
                                 badge = "HINDI",
                                 inVault = inVault,
-                                onClick = { onAddResult(item, true) },
-                                onQuickAdd = { onAddResult(item, false) },
+                                onClick = { onOpenPreview(item) },
+                                onQuickAdd = { onQuickAdd(item) },
                                 modifier = Modifier.width(128.dp)
                             )
                         }
@@ -388,8 +392,34 @@ fun HomeScreen(
                                 rating = item.rating,
                                 badge = "SERIES",
                                 inVault = inVault,
-                                onClick = { onAddResult(item, true) },
-                                onQuickAdd = { onAddResult(item, false) },
+                                onClick = { onOpenPreview(item) },
+                                onQuickAdd = { onQuickAdd(item) },
+                                modifier = Modifier.width(128.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Special Shows Shelf (Top-rated Originals & Specials)
+        if (state.specialShows.isNotEmpty()) {
+            item(span = { GridItemSpan(2) }) {
+                Column {
+                    SectionHeading("Special Shows", "TOP RATED")
+                    Spacer(Modifier.height(10.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(state.specialShows, key = { "sp-${it.tmdbId}" }) { item ->
+                            val inVault = "tv-${item.tmdbId}" in vaultTmdbKeys
+                            PosterTile(
+                                title = item.title,
+                                subtitle = item.year.takeIf { it != "—" } ?: "Special",
+                                posterUrl = item.poster,
+                                rating = item.rating,
+                                badge = "SPECIAL",
+                                inVault = inVault,
+                                onClick = { onOpenPreview(item) },
+                                onQuickAdd = { onQuickAdd(item) },
                                 modifier = Modifier.width(128.dp)
                             )
                         }
@@ -443,6 +473,14 @@ fun HomeScreen(
                 Spacer(Modifier.weight(1f))
                 if (state.isLoadingHome) {
                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = c.primary)
+                } else {
+                    Text(
+                        text = "Refresh",
+                        color = c.textSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.clickable(onClick = onRefresh)
+                    )
                 }
             }
         }
@@ -475,8 +513,8 @@ fun HomeScreen(
                     posterUrl = item.poster,
                     rating = item.rating,
                     inVault = inVault,
-                    onClick = { onAddResult(item, true) },
-                    onQuickAdd = { onAddResult(item, false) }
+                    onClick = { onOpenPreview(item) },
+                    onQuickAdd = { onQuickAdd(item) }
                 )
             }
         } else {
@@ -501,8 +539,8 @@ fun HomeScreen(
                     posterUrl = up.poster,
                     rating = up.rating,
                     inVault = inVault,
-                    onClick = { onAddResult(asResult, true) },
-                    onQuickAdd = { onAddResult(asResult, false) }
+                    onClick = { onOpenPreview(asResult) },
+                    onQuickAdd = { onQuickAdd(asResult) }
                 )
             }
         }

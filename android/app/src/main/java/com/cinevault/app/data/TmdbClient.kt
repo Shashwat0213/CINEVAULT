@@ -26,7 +26,11 @@ class TmdbClient {
         .build()
 
     private val cache = ConcurrentHashMap<String, CacheEntry>()
-    private val cacheTtlMs = 10 * 60 * 1000L
+    private val cacheTtlMs = 5 * 60 * 1000L
+
+    fun clearCache() {
+        cache.clear()
+    }
 
     @Volatile
     private var activeSearchCall: Call? = null
@@ -434,6 +438,32 @@ class TmdbClient {
 
     suspend fun fetchIndianWebSeries(): List<SearchResultItem> = withContext(Dispatchers.IO) {
         val url = "${CineVaultConfig.TMDB_API_URL}/discover/tv?with_original_language=hi&sort_by=popularity.desc&vote_count.gte=5&page=1"
+        val root = fetchJsonObject(url) ?: return@withContext emptyList()
+        val arr = root.getAsJsonArray("results") ?: return@withContext emptyList()
+        arr.mapNotNull { el ->
+            val o = el.asJsonObject
+            val id = o.int("id") ?: return@mapNotNull null
+            val poster = posterUrl(o.strOrNull("poster_path"), "w500")
+            if (poster.isBlank()) return@mapNotNull null
+            val date = o.str("first_air_date")
+            SearchResultItem(
+                source = "tmdb",
+                sourceId = "tmdb_tv_$id",
+                tmdbId = id,
+                type = "series",
+                title = o.str("name").ifBlank { o.str("original_name").ifBlank { "Untitled" } },
+                year = date.take(4).ifBlank { "—" },
+                releaseDate = date,
+                poster = poster,
+                backdrop = posterUrl(o.strOrNull("backdrop_path"), "w780"),
+                overview = o.str("overview"),
+                rating = o.dbl("vote_average")
+            )
+        }.take(14)
+    }
+
+    suspend fun fetchSpecialShows(): List<SearchResultItem> = withContext(Dispatchers.IO) {
+        val url = "${CineVaultConfig.TMDB_API_URL}/discover/tv?region=IN&sort_by=popularity.desc&vote_average.gte=7.4&vote_count.gte=80&page=1"
         val root = fetchJsonObject(url) ?: return@withContext emptyList()
         val arr = root.getAsJsonArray("results") ?: return@withContext emptyList()
         arr.mapNotNull { el ->

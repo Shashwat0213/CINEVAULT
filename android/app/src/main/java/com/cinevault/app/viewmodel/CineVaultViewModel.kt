@@ -62,9 +62,11 @@ data class AppUiState(
     val trendingMovies: List<SearchResultItem> = emptyList(),
     val hindiMovies: List<SearchResultItem> = emptyList(),
     val indianSeries: List<SearchResultItem> = emptyList(),
+    val specialShows: List<SearchResultItem> = emptyList(),
     val upcomingReleases: List<UpcomingRelease> = emptyList(),
     val isLoadingHome: Boolean = false,
     val homeError: String? = null,
+    val lastHomeRefreshMs: Long = 0L,
 
     // Search
     val searchQuery: String = "",
@@ -77,8 +79,9 @@ data class AppUiState(
     val watchlistFilter: WatchlistFilter = WatchlistFilter.ALL,
     val watchlistSort: WatchlistSort = WatchlistSort.RECENT,
 
-    // Detail screen
+    // Detail screen (either a saved Watchlist item OR a read-only previewMovie)
     val selectedMovieId: String? = null,
+    val previewMovie: MovieItem? = null,
     val detailExtras: DetailExtras = DetailExtras(),
 
     // Dialogs
@@ -169,40 +172,138 @@ class CineVaultViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Navigation ----
     fun selectTab(tab: NavTab) {
-        _state.update { it.copy(activeTab = tab, selectedMovieId = null) }
+        _state.update { it.copy(activeTab = tab, selectedMovieId = null, previewMovie = null) }
     }
 
     fun openDetail(movieId: String) {
         val movie = _state.value.vault.find { it.id == movieId } ?: return
-        _state.update { it.copy(selectedMovieId = movieId, detailExtras = DetailExtras(loadingExtras = true)) }
+        _state.update { it.copy(selectedMovieId = movieId, previewMovie = null, detailExtras = DetailExtras(loadingExtras = true)) }
         fetchDetailExtras(movie)
     }
 
+    fun openPreview(result: SearchResultItem) {
+        val existing = _state.value.vault.find {
+            (result.tmdbId != null && it.tmdbId == result.tmdbId && it.isSeries == result.isSeries) ||
+                (it.title.equals(result.title, ignoreCase = true) && it.year == result.year)
+        }
+        if (existing != null) {
+            openDetail(existing.id)
+            return
+        }
+        val preview = MovieItem(
+            id = "preview-${result.type}-${result.tmdbId ?: result.sourceId}",
+            sourceId = result.sourceId,
+            tmdbId = result.tmdbId,
+            type = if (result.isSeries) "series" else "movie",
+            title = result.title,
+            year = result.year,
+            releaseDate = result.releaseDate,
+            poster = result.poster,
+            backdrop = result.backdrop,
+            overview = result.overview,
+            tmdbRating = result.rating,
+            genre = result.genre,
+            runtime = result.runtime,
+            trailerUrl = result.trailerUrl,
+            status = "want"
+        )
+        _state.update {
+            it.copy(
+                selectedMovieId = null,
+                previewMovie = preview,
+                detailExtras = DetailExtras(loadingExtras = true)
+            )
+        }
+        fetchPreviewExtras(preview)
+    }
+
+    fun addPreviewToWatchlist(status: MovieStatus = MovieStatus.WANT) {
+        val preview = _state.value.previewMovie ?: return
+        val newId = UUID.randomUUID().toString()
+        val savedItem = preview.copy(
+            id = newId,
+            status = status.key,
+            addedAt = System.currentTimeMillis(),
+            watchedAt = if (status == MovieStatus.WATCHED) System.currentTimeMillis() else null
+        )
+        mutateVault { listOf(savedItem) + it }
+        _state.update { it.copy(selectedMovieId = newId, previewMovie = null) }
+        showToast("Added \"${savedItem.title}\" to Watchlist")
+    }
+
+    private fun fetchPreviewExtras(preview: MovieItem) {
+        val tmdbId = preview.tmdbId ?: run {
+            _state.update { it.copy(detailExtras = DetailExtras(loadingExtras = false)) }
+            return
+        }
+        viewModelScope.launch {
+            val prov = runCatching { tmdb.fetchWatchProviders(tmdbId, preview.isSeries) }.getOrNull()
+            val extra = runCatching { tmdb.fetchDetails(tmdbId, preview.isSeries) }.getOrNull()
+            _state.update { s ->
+                val cur = s.previewMovie
+                val updatedPreview = if (cur != null && cur.id == preview.id && extra != null) {
+                    cur.copy(
+                        runtime = if (extra.runtime > 0) extra.runtime else cur.runtime,
+                        genre = extra.genre.ifBlank { cur.genre },
+                        overview = extra.overview.ifBlank { cur.overview },
+                        tmdbRating = if (extra.tmdbRating > 0) extra.tmdbRating else cur.tmdbRating,
+                        trailerUrl = extra.trailerUrl.ifBlank { cur.trailerUrl },
+                        cast = extra.cast.ifEmpty { cur.cast },
+                        director = extra.director.ifBlank { cur.director },
+                        totalEpisodes = if (extra.totalEpisodes > 0) extra.totalEpisodes else cur.totalEpisodes,
+                        totalSeasons = if (extra.totalSeasons > 0) extra.totalSeasons else cur.totalSeasons,
+                        seasons = extra.seasons.ifEmpty { cur.seasons }
+                    )
+                } else cur
+                s.copy(
+                    previewMovie = updatedPreview,
+                    detailExtras = DetailExtras(
+                        watchProviders = prov,
+                        seasons = extra?.seasons.orEmpty(),
+                        loadingExtras = false
+                    )
+                )
+            }
+        }
+    }
+
     fun closeDetail() {
-        _state.update { it.copy(selectedMovieId = null, detailExtras = DetailExtras()) }
+        _state.update { it.copy(selectedMovieId = null, previewMovie = null, detailExtras = DetailExtras()) }
     }
 
     // ---- Home / Discovery ----
-    fun loadHomeData() {
+    fun refreshHomeIfStale() {
+        val ageMs = System.currentTimeMillis() - _state.value.lastHomeRefreshMs
+        if (ageMs > 15 * 60 * 1000L || _state.value.trendingMovies.isEmpty()) {
+            loadHomeData(forceRefresh = true)
+        }
+    }
+
+    fun loadHomeData(forceRefresh: Boolean = false) {
         if (_state.value.isLoadingHome) return
         viewModelScope.launch {
+            if (forceRefresh) tmdb.clearCache()
             _state.update { it.copy(isLoadingHome = true, homeError = null) }
             coroutineScope {
                 val trendJob = async { runCatching { tmdb.fetchTrending() }.getOrDefault(emptyList()) }
                 val hindiJob = async { runCatching { tmdb.fetchLatestHindiMovies() }.getOrDefault(emptyList()) }
                 val seriesJob = async { runCatching { tmdb.fetchIndianWebSeries() }.getOrDefault(emptyList()) }
+                val specialJob = async { runCatching { tmdb.fetchSpecialShows() }.getOrDefault(emptyList()) }
                 val upJob = async { runCatching { tmdb.fetchUpcomingReleases() }.getOrDefault(emptyList()) }
                 val trend = trendJob.await()
                 val hindi = hindiJob.await()
                 val series = seriesJob.await()
+                val special = specialJob.await()
                 val up = upJob.await()
                 _state.update {
                     it.copy(
                         trendingMovies = trend.ifEmpty { it.trendingMovies },
                         hindiMovies = hindi.ifEmpty { it.hindiMovies },
                         indianSeries = series.ifEmpty { it.indianSeries },
+                        specialShows = special.ifEmpty { it.specialShows },
                         upcomingReleases = up.ifEmpty { it.upcomingReleases },
                         isLoadingHome = false,
+                        lastHomeRefreshMs = System.currentTimeMillis(),
                         homeError = if (trend.isEmpty() && hindi.isEmpty() && it.trendingMovies.isEmpty()) {
                             "Could not load latest movies. Check your connection."
                         } else null

@@ -127,7 +127,7 @@ class MainActivity : ComponentActivity() {
                     s.showAuthDialog -> vm.setShowAuthDialog(false)
                     s.showManualAddDialog -> vm.setShowManualAdd(false)
                     s.pendingImport != null -> vm.dismissImport()
-                    s.selectedMovieId != null -> vm.closeDetail()
+                    s.selectedMovieId != null || s.previewMovie != null -> vm.closeDetail()
                     s.activeTab != NavTab.HOME -> vm.selectTab(NavTab.HOME)
                     else -> finish()
                 }
@@ -164,8 +164,29 @@ class MainActivity : ComponentActivity() {
                 val selectedMovie = state.selectedMovieId?.let { id ->
                     state.vault.find { it.id == id }
                 }
+                val activeDetailMovie = selectedMovie ?: state.previewMovie
+                val detailInWatchlist = selectedMovie != null
 
-                if (selectedMovie != null) {
+                if (state.showAuthDialog) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(c.bg)
+                            .statusBarsPadding()
+                            .navigationBarsPadding()
+                    ) {
+                        com.cinevault.app.ui.screens.LoginScreen(
+                            busy = state.authBusy,
+                            message = state.authMessage,
+                            isError = state.authIsError,
+                            onGoogleSignIn = { openExternalUrl(vm.buildGoogleAuthUrl()) },
+                            onEmailLogin = { e, p -> vm.signInWithEmail(e, p) },
+                            onEmailSignUp = { n, e, p -> vm.signUpWithEmail(n, e, p) },
+                            onForgotPassword = { vm.sendPasswordReset(it) },
+                            onBack = { vm.setShowAuthDialog(false) }
+                        )
+                    }
+                } else if (activeDetailMovie != null) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -174,23 +195,25 @@ class MainActivity : ComponentActivity() {
                             .navigationBarsPadding()
                     ) {
                         DetailScreen(
-                            movie = selectedMovie,
+                            movie = activeDetailMovie,
                             extras = state.detailExtras,
+                            inWatchlist = detailInWatchlist,
                             onBack = { vm.closeDetail() },
-                            onStatusChange = { haptic(); vm.updateStatus(selectedMovie.id, it) },
-                            onToggleFavorite = { haptic(); vm.toggleFavorite(selectedMovie.id) },
-                            onRatingChange = { haptic(); vm.updateRating(selectedMovie.id, it) },
-                            onNotesChange = { vm.updateNotes(selectedMovie.id, it) },
-                            onShareCard = { haptic(); vm.shareMovieCard(selectedMovie) },
+                            onAddToWatchlist = { status -> haptic(); vm.addPreviewToWatchlist(status) },
+                            onStatusChange = { haptic(); vm.updateStatus(activeDetailMovie.id, it) },
+                            onToggleFavorite = { haptic(); vm.toggleFavorite(activeDetailMovie.id) },
+                            onRatingChange = { haptic(); vm.updateRating(activeDetailMovie.id, it) },
+                            onNotesChange = { vm.updateNotes(activeDetailMovie.id, it) },
+                            onShareCard = { haptic(); vm.shareMovieCard(activeDetailMovie) },
                             onOpenUrl = { openExternalUrl(it) },
                             onRemindTonight = {
                                 ensureNotificationPermission()
-                                vm.scheduleTonightReminder(selectedMovie.title)
+                                vm.scheduleTonightReminder(activeDetailMovie.title)
                             },
-                            onDelete = { vm.deleteMovie(selectedMovie.id) },
-                            onSelectSeason = { vm.selectSeason(selectedMovie.id, it) },
-                            onToggleEpisode = { s, e -> haptic(); vm.toggleEpisode(selectedMovie.id, s, e) },
-                            onMarkSeasonWatched = { s, w -> haptic(); vm.markSeasonWatched(selectedMovie.id, s, w) }
+                            onDelete = { vm.deleteMovie(activeDetailMovie.id) },
+                            onSelectSeason = { vm.selectSeason(activeDetailMovie.id, it) },
+                            onToggleEpisode = { s, e -> haptic(); vm.toggleEpisode(activeDetailMovie.id, s, e) },
+                            onMarkSeasonWatched = { s, w -> haptic(); vm.markSeasonWatched(activeDetailMovie.id, s, w) }
                         )
                     }
                 } else {
@@ -280,8 +303,9 @@ class MainActivity : ComponentActivity() {
                                         onOpenAuth = { vm.setShowAuthDialog(true) },
                                         onOpenGuide = { vm.openAppGuide() },
                                         onPickRandom = { haptic(); vm.pickRandomMovie() },
-                                        onRefresh = { vm.loadHomeData() },
-                                        onAddResult = { item, open -> haptic(); vm.addFromSearch(item, open) },
+                                        onRefresh = { vm.loadHomeData(forceRefresh = true) },
+                                        onOpenPreview = { item -> vm.openPreview(item) },
+                                        onQuickAdd = { item -> haptic(); vm.addFromSearch(item, false) },
                                         onOpenDetail = { vm.openDetail(it) },
                                         onIncrementEpisode = { haptic(); vm.incrementEpisode(it) }
                                     )
@@ -289,7 +313,8 @@ class MainActivity : ComponentActivity() {
                                         state = state,
                                         onQueryChange = { vm.onSearchQueryChange(it) },
                                         onFilterChange = { vm.setSearchFilter(it) },
-                                        onAddResult = { item, open -> haptic(); vm.addFromSearch(item, open) },
+                                        onOpenPreview = { item -> vm.openPreview(item) },
+                                        onQuickAdd = { item -> haptic(); vm.addFromSearch(item, false) },
                                         onOpenManualAdd = { vm.setShowManualAdd(true) }
                                     )
                                     NavTab.WATCHLIST -> WatchlistScreen(
@@ -336,7 +361,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 // Dialogs
-                if (state.showAppGuide && !state.showUpdatePopup) {
+                if (state.showAppGuide && !state.showUpdatePopup && !state.showAuthDialog) {
                     com.cinevault.app.ui.components.AppGuideDialog(
                         onDismiss = { vm.dismissAppGuide() }
                     )
@@ -352,19 +377,6 @@ class MainActivity : ComponentActivity() {
                         onUpdateNow = { triggerUpdateFlow() },
                         onOpenGitHub = { openExternalUrl(state.updateInfo!!.htmlUrl) },
                         onDismiss = { vm.dismissUpdatePopup() }
-                    )
-                }
-
-                if (state.showAuthDialog) {
-                    AuthDialog(
-                        busy = state.authBusy,
-                        message = state.authMessage,
-                        isError = state.authIsError,
-                        onGoogleSignIn = { openExternalUrl(vm.buildGoogleAuthUrl()) },
-                        onEmailLogin = { e, p -> vm.signInWithEmail(e, p) },
-                        onEmailSignUp = { n, e, p -> vm.signUpWithEmail(n, e, p) },
-                        onForgotPassword = { vm.sendPasswordReset(it) },
-                        onDismiss = { vm.setShowAuthDialog(false) }
                     )
                 }
 
@@ -408,6 +420,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         applyDisplayRefreshRate(vm.state.value.settings.refreshRateMode)
+        vm.refreshHomeIfStale()
         if (pendingInstallAfterPermission && vm.updater.canRequestPackageInstalls()) {
             pendingInstallAfterPermission = false
             triggerUpdateFlow()

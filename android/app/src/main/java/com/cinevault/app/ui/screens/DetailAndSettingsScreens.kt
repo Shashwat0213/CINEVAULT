@@ -89,7 +89,9 @@ import java.net.URLEncoder
 fun DetailScreen(
     movie: MovieItem,
     extras: DetailExtras,
+    inWatchlist: Boolean,
     onBack: () -> Unit,
+    onAddToWatchlist: (MovieStatus) -> Unit,
     onStatusChange: (MovieStatus) -> Unit,
     onToggleFavorite: () -> Unit,
     onRatingChange: (Double) -> Unit,
@@ -165,17 +167,19 @@ fun DetailScreen(
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = Color.White)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        IconButton(
-                            onClick = onToggleFavorite,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.45f))
-                        ) {
-                            Icon(
-                                if (movie.favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                "Favorite",
-                                tint = if (movie.favorite) Color(0xFFEF4444) else Color.White
-                            )
+                        if (inWatchlist) {
+                            IconButton(
+                                onClick = onToggleFavorite,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.45f))
+                            ) {
+                                Icon(
+                                    if (movie.favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                    "Favorite",
+                                    tint = if (movie.favorite) c.danger else Color.White
+                                )
+                            }
                         }
                         IconButton(
                             onClick = onShareCard,
@@ -212,7 +216,7 @@ fun DetailScreen(
                         Text(movie.title, color = c.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Spacer(Modifier.height(4.dp))
                         val meta = listOfNotNull(
-                            movie.year.takeIf { it.isNotBlank() },
+                            movie.year.takeIf { it.isNotBlank() && it != "—" },
                             if (movie.isSeries) "TV Series" else "Movie",
                             if (movie.runtime > 0 && !movie.isSeries) "${movie.runtime}m" else null,
                             if (movie.tmdbRating > 0) "★ ${"%.1f".format(movie.tmdbRating)}" else null
@@ -230,34 +234,54 @@ fun DetailScreen(
                     Text(movie.genre, color = c.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
 
-                // Status Selector
-                Spacer(Modifier.height(14.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    val statuses = listOf(
-                        MovieStatus.WANT to "Want",
-                        MovieStatus.WATCHING to "Watching",
-                        MovieStatus.WATCHED to "Watched",
-                        MovieStatus.DROPPED to "Dropped"
+                if (!inWatchlist) {
+                    // Explicit Preview Mode: let the user choose whether to add!
+                    Spacer(Modifier.height(16.dp))
+                    com.cinevault.app.ui.components.PremiumButton(
+                        text = "Add to Watchlist",
+                        icon = Icons.Rounded.CheckCircle,
+                        height = 48.dp,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { onAddToWatchlist(MovieStatus.WANT) }
                     )
-                    statuses.forEach { (st, label) ->
-                        FilterChipPill(
-                            label = label,
-                            selected = movie.statusEnum == st,
-                            onClick = { onStatusChange(st) },
-                            modifier = Modifier.weight(1f)
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        ActionPill(Icons.Rounded.Share, "Share Card", Modifier.weight(1f), onClick = onShareCard)
+                        if (movie.trailerUrl.isNotBlank()) {
+                            ActionPill(Icons.Rounded.PlayArrow, "Trailer", Modifier.weight(1f), onClick = { onOpenUrl(movie.trailerUrl) })
+                        }
+                        ActionPill(Icons.Rounded.CheckCircle, "Mark Watched", Modifier.weight(1f), onClick = { onAddToWatchlist(MovieStatus.WATCHED) })
+                    }
+                } else {
+                    // Status Selector
+                    Spacer(Modifier.height(14.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        val statuses = listOf(
+                            MovieStatus.WANT to "Want",
+                            MovieStatus.WATCHING to "Watching",
+                            MovieStatus.WATCHED to "Watched",
+                            MovieStatus.DROPPED to "Dropped"
                         )
+                        statuses.forEach { (st, label) ->
+                            FilterChipPill(
+                                label = label,
+                                selected = movie.statusEnum == st,
+                                onClick = { onStatusChange(st) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
-                }
 
-                // Action Row: Share Preview Card | Trailer | Remind | Delete
-                Spacer(Modifier.height(14.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    ActionPill(Icons.Rounded.Share, "Share Card", Modifier.weight(1.25f), highlight = true, onClick = onShareCard)
-                    if (movie.trailerUrl.isNotBlank()) {
-                        ActionPill(Icons.Rounded.PlayArrow, "Trailer", Modifier.weight(1f), onClick = { onOpenUrl(movie.trailerUrl) })
+                    // Action Row: Share Preview Card | Trailer | Remind | Delete
+                    Spacer(Modifier.height(14.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        ActionPill(Icons.Rounded.Share, "Share Card", Modifier.weight(1.25f), highlight = true, onClick = onShareCard)
+                        if (movie.trailerUrl.isNotBlank()) {
+                            ActionPill(Icons.Rounded.PlayArrow, "Trailer", Modifier.weight(1f), onClick = { onOpenUrl(movie.trailerUrl) })
+                        }
+                        ActionPill(Icons.Rounded.Alarm, "Remind", Modifier.weight(1f), onClick = onRemindTonight)
+                        ActionPill(Icons.Rounded.Delete, "Remove", Modifier.weight(1f), danger = true, onClick = { showDeleteConfirm = true })
                     }
-                    ActionPill(Icons.Rounded.Alarm, "Remind", Modifier.weight(1f), onClick = onRemindTonight)
-                    ActionPill(Icons.Rounded.Delete, "Remove", Modifier.weight(1f), danger = true, onClick = { showDeleteConfirm = true })
                 }
 
                 // Overview
@@ -294,127 +318,129 @@ fun DetailScreen(
                     }
                 }
 
-                // My Rating (1-5 stars)
-                Spacer(Modifier.height(20.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("My Rating", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.width(8.dp))
-                    if (movie.userRating > 0) {
-                        Text("${"%.0f".format(movie.userRating)} / 5", color = c.primary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                if (inWatchlist) {
+                    // My Rating (1-5 stars)
+                    Spacer(Modifier.height(20.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("My Rating", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.width(8.dp))
+                        if (movie.userRating > 0) {
+                            Text("${"%.0f".format(movie.userRating)} / 5", color = c.star, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        }
                     }
-                }
-                Spacer(Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    (1..5).forEach { star ->
-                        val filled = movie.userRating >= star
-                        IconButton(onClick = { onRatingChange(if (movie.userRating == star.toDouble()) 0.0 else star.toDouble()) }) {
-                            Icon(
-                                if (filled) Icons.Rounded.Star else Icons.Rounded.StarOutline,
-                                contentDescription = "$star stars",
-                                tint = if (filled) c.primary else c.textMuted,
-                                modifier = Modifier.size(30.dp)
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        (1..5).forEach { star ->
+                            val filled = movie.userRating >= star
+                            IconButton(onClick = { onRatingChange(if (movie.userRating == star.toDouble()) 0.0 else star.toDouble()) }) {
+                                Icon(
+                                    if (filled) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                                    contentDescription = "$star stars",
+                                    tint = if (filled) c.star else c.textMuted,
+                                    modifier = Modifier.size(30.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    // TV Series Episode Tracker
+                    if (movie.isSeries && (extras.seasons.isNotEmpty() || movie.episodes.isNotEmpty())) {
+                        Spacer(Modifier.height(16.dp))
+                        Text(
+                            "Episodes (${movie.watchedEpisodesCount}/${movie.effectiveTotalEpisodes})",
+                            color = c.text,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (movie.effectiveTotalEpisodes > 0) {
+                            Spacer(Modifier.height(6.dp))
+                            LinearProgressIndicator(
+                                progress = { movie.episodeProgressPercent / 100f },
+                                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(99.dp)),
+                                color = c.primary,
+                                trackColor = c.surfaceElevated
                             )
                         }
-                    }
-                }
-
-                // TV Series Episode Tracker
-                if (movie.isSeries && (extras.seasons.isNotEmpty() || movie.episodes.isNotEmpty())) {
-                    Spacer(Modifier.height(16.dp))
-                    Text(
-                        "Episodes (${movie.watchedEpisodesCount}/${movie.effectiveTotalEpisodes})",
-                        color = c.text,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    if (movie.effectiveTotalEpisodes > 0) {
-                        Spacer(Modifier.height(6.dp))
-                        LinearProgressIndicator(
-                            progress = { movie.episodeProgressPercent / 100f },
-                            modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(99.dp)),
-                            color = c.primary,
-                            trackColor = c.surfaceElevated
-                        )
-                    }
-                    if (extras.seasons.isNotEmpty()) {
-                        Spacer(Modifier.height(10.dp))
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(extras.seasons.filter { it.number > 0 }) { season ->
-                                FilterChipPill(
-                                    label = "S${season.number}",
-                                    selected = extras.selectedSeason == season.number,
-                                    onClick = { onSelectSeason(season.number) }
-                                )
+                        if (extras.seasons.isNotEmpty()) {
+                            Spacer(Modifier.height(10.dp))
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(extras.seasons.filter { it.number > 0 }) { season ->
+                                    FilterChipPill(
+                                        label = "S${season.number}",
+                                        selected = extras.selectedSeason == season.number,
+                                        onClick = { onSelectSeason(season.number) }
+                                    )
+                                }
                             }
                         }
-                    }
-                    val seasonEps = movie.episodes.filter { (it.season ?: 1) == extras.selectedSeason }
-                    if (extras.loadingSeason) {
-                        Spacer(Modifier.height(12.dp))
-                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = c.primary)
-                    } else if (seasonEps.isNotEmpty()) {
-                        val allWatched = seasonEps.all { it.watched }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.End,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            TextButton(onClick = { onMarkSeasonWatched(extras.selectedSeason, !allWatched) }) {
-                                Text(
-                                    if (allWatched) "Unmark Season ${extras.selectedSeason}" else "Mark Season ${extras.selectedSeason} Watched",
-                                    color = c.primary,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
-                        seasonEps.forEach { ep ->
+                        val seasonEps = movie.episodes.filter { (it.season ?: 1) == extras.selectedSeason }
+                        if (extras.loadingSeason) {
+                            Spacer(Modifier.height(12.dp))
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = c.primary)
+                        } else if (seasonEps.isNotEmpty()) {
+                            val allWatched = seasonEps.all { it.watched }
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 3.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(c.surface)
-                                    .border(1.dp, c.border, RoundedCornerShape(12.dp))
-                                    .clickable { onToggleEpisode(ep.season ?: extras.selectedSeason, ep.number) }
-                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                                horizontalArrangement = Arrangement.End,
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Icon(
-                                    if (ep.watched) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                                    null,
-                                    tint = if (ep.watched) c.success else c.textMuted,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(Modifier.width(10.dp))
-                                Text(
-                                    "E${ep.number}  ${ep.title.ifBlank { "Episode ${ep.number}" }}",
-                                    color = if (ep.watched) c.textSecondary else c.text,
-                                    fontSize = 13.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                TextButton(onClick = { onMarkSeasonWatched(extras.selectedSeason, !allWatched) }) {
+                                    Text(
+                                        if (allWatched) "Unmark Season ${extras.selectedSeason}" else "Mark Season ${extras.selectedSeason} Watched",
+                                        color = c.primary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                            seasonEps.forEach { ep ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 3.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(c.surface)
+                                        .border(1.dp, c.border, RoundedCornerShape(12.dp))
+                                        .clickable { onToggleEpisode(ep.season ?: extras.selectedSeason, ep.number) }
+                                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                                ) {
+                                    Icon(
+                                        if (ep.watched) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                                        null,
+                                        tint = if (ep.watched) c.success else c.textMuted,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(
+                                        "E${ep.number}  ${ep.title.ifBlank { "Episode ${ep.number}" }}",
+                                        color = if (ep.watched) c.textSecondary else c.text,
+                                        fontSize = 13.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }
-                }
 
-                // Notes
-                Spacer(Modifier.height(18.dp))
-                Text("Personal Notes", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = notesText,
-                    onValueChange = { notesText = it },
-                    placeholder = { Text("Write a quick thought or review…") },
-                    minLines = 3,
-                    maxLines = 5,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (notesText != movie.notes) {
-                    TextButton(onClick = { onNotesChange(notesText) }, modifier = Modifier.align(Alignment.End)) {
-                        Text("Save Notes", color = c.primary, fontWeight = FontWeight.Bold)
+                    // Notes
+                    Spacer(Modifier.height(18.dp))
+                    Text("Personal Notes", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = notesText,
+                        onValueChange = { notesText = it },
+                        placeholder = { Text("Write a quick thought or review…") },
+                        minLines = 3,
+                        maxLines = 5,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (notesText != movie.notes) {
+                        TextButton(onClick = { onNotesChange(notesText) }, modifier = Modifier.align(Alignment.End)) {
+                            Text("Save Notes", color = c.primary, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
 

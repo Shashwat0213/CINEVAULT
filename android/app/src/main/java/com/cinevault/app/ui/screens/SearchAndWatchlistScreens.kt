@@ -74,7 +74,8 @@ fun SearchScreen(
     state: AppUiState,
     onQueryChange: (String) -> Unit,
     onFilterChange: (String) -> Unit,
-    onAddResult: (SearchResultItem, Boolean) -> Unit,
+    onOpenPreview: (SearchResultItem) -> Unit,
+    onQuickAdd: (SearchResultItem) -> Unit,
     onOpenManualAdd: () -> Unit
 ) {
     val c = LocalCvColors.current
@@ -189,14 +190,14 @@ fun SearchScreen(
                     PosterTile(
                         title = item.title,
                         subtitle = listOfNotNull(
-                            item.year.takeIf { it.isNotBlank() },
+                            item.year.takeIf { it.isNotBlank() && it != "—" },
                             if (item.isSeries) "Series" else "Movie"
                         ).joinToString(" • "),
                         posterUrl = item.poster,
                         rating = item.rating,
                         inVault = inVault,
-                        onClick = { onAddResult(item, true) },
-                        onQuickAdd = { onAddResult(item, false) }
+                        onClick = { onOpenPreview(item) },
+                        onQuickAdd = { onQuickAdd(item) }
                     )
                 }
             }
