@@ -16,30 +16,29 @@ import androidx.activity.viewModels
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
@@ -48,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -198,47 +198,64 @@ class MainActivity : ComponentActivity() {
                         containerColor = c.bg,
                         contentWindowInsets = WindowInsets.systemBars,
                         bottomBar = {
-                            Column(modifier = Modifier.fillMaxWidth().background(c.surface)) {
-                                HorizontalDivider(color = c.border, thickness = 0.5.dp)
-                                NavigationBar(
-                                    containerColor = c.surface,
-                                    tonalElevation = 0.dp
+                            val tabs = listOf(
+                                Triple(NavTab.HOME, "Home", Pair(Icons.Rounded.Home, Icons.Outlined.Home)),
+                                Triple(NavTab.SEARCH, "Search", Pair(Icons.Rounded.Search, Icons.Outlined.Search)),
+                                Triple(NavTab.WATCHLIST, "Watchlist", Pair(Icons.Rounded.Bookmark, Icons.Outlined.BookmarkBorder)),
+                                Triple(NavTab.SETTINGS, "Settings", Pair(Icons.Rounded.Tune, Icons.Outlined.Tune))
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(c.bg)
+                                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                            ) {
+                                androidx.compose.foundation.layout.Row(
+                                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
+                                        .background(c.surface)
+                                        .border(1.dp, c.border, androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
+                                        .padding(horizontal = 8.dp, vertical = 6.dp)
                                 ) {
-                                    val tabs = listOf(
-                                        Triple(NavTab.HOME, "Home", Pair(Icons.Rounded.Home, Icons.Outlined.Home)),
-                                        Triple(NavTab.SEARCH, "Search", Pair(Icons.Rounded.Search, Icons.Outlined.Search)),
-                                        Triple(NavTab.WATCHLIST, "Watchlist", Pair(Icons.Rounded.Bookmark, Icons.Outlined.BookmarkBorder)),
-                                        Triple(NavTab.SETTINGS, "Settings", Pair(Icons.Rounded.Settings, Icons.Outlined.Settings))
-                                    )
                                     tabs.forEach { (tab, label, icons) ->
                                         val selected = state.activeTab == tab
-                                        NavigationBarItem(
-                                            selected = selected,
-                                            onClick = {
-                                                haptic()
-                                                vm.selectTab(tab)
-                                            },
-                                            icon = {
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                                                .background(
+                                                    if (selected) c.primaryGradient
+                                                    else androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                                        listOf(androidx.compose.ui.graphics.Color.Transparent, androidx.compose.ui.graphics.Color.Transparent)
+                                                    )
+                                                )
+                                                .clickable {
+                                                    haptic()
+                                                    vm.selectTab(tab)
+                                                }
+                                                .padding(vertical = 8.dp),
+                                            contentAlignment = androidx.compose.ui.Alignment.Center
+                                        ) {
+                                            Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
                                                 Icon(
                                                     imageVector = if (selected) icons.first else icons.second,
-                                                    contentDescription = label
+                                                    contentDescription = label,
+                                                    tint = if (selected) androidx.compose.ui.graphics.Color.White else c.textSecondary,
+                                                    modifier = Modifier.size(20.dp)
                                                 )
-                                            },
-                                            label = {
+                                                androidx.compose.foundation.layout.Spacer(Modifier.height(2.dp))
                                                 Text(
                                                     text = label,
-                                                    fontSize = 11.sp,
-                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                                    color = if (selected) androidx.compose.ui.graphics.Color.White else c.textSecondary,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                    maxLines = 1
                                                 )
-                                            },
-                                            colors = NavigationBarItemDefaults.colors(
-                                                selectedIconColor = c.primary,
-                                                selectedTextColor = c.primary,
-                                                unselectedIconColor = c.textSecondary,
-                                                unselectedTextColor = c.textSecondary,
-                                                indicatorColor = c.primary.copy(alpha = 0.14f)
-                                            )
-                                        )
+                                            }
+                                        }
                                     }
                                 }
                             }

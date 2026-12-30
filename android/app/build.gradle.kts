@@ -11,8 +11,8 @@ android {
         applicationId = "com.cinevault.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "4.1.0"
+        versionCode = 9
+        versionName = "4.2.0"
 
         vectorDrawables {
             useSupportLibrary = true

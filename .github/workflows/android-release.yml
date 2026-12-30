@@ -9,7 +9,7 @@ on:
       tag:
         description: 'Release tag (e.g. v2.0.0)'
         required: true
-        default: 'v4.1.0'
+        default: 'v4.2.0'
 
 permissions:
   contents: write
@@ -63,20 +63,19 @@ jobs:
           TAG="${{ steps.prep.outputs.tag }}"
           APK="${{ steps.prep.outputs.apk }}"
           NOTES=$(cat <<'EOF'
-          ## 🎬 CineVault Android v4.1.0 — Sky Blue Refresh, Live Banner & Updater Fix
+          ## 🎬 CineVault Android v4.2.0 — Premium Style, Modern Nav Dock & India Edition
 
           Download the attached **`.apk`** file below (Android **8.0+ / API 26–35**).
-          > **Note:** Because CI builds use an ephemeral debug keystore, if Android shows a conflicting signature message over an older version, uninstall the old APK once before installing `v4.1.0` (your Firebase cloud data stays safe).
+          > **Note:** Because CI builds use an ephemeral debug keystore, if Android shows a conflicting signature message over an older version, uninstall the old APK once before installing `v4.2.0` (your Firebase cloud data stays safe).
 
-          ### ✨ What's New in v4.1.0
-          - **Modern Sky Blue Accent Theme:** Replaced yellow buttons with crisp, engaging **Sky Blue** across both **Dark & Light** modes (plus updated Sky Blue **Share Cards**!)
-          - **Lively Home Screen:**
-            - Continuously **auto-sliding Banner Carousel** featuring **Latest Hindi & Hot Trending** movies from TMDB
-            - Dedicated **Latest Hindi Movies** horizontal row
-            - **Your Watchlist** preview row right on Home (with *See All*)
-            - Parallel TMDB loading for faster, smoother startup with zero jitter
-          - **First-Launch Quick Guide:** Clean one-time guide explaining **Random Pick**, **Auto Banner**, **Quick Add**, **Rich Share Cards**, and **In-App Updates** (replay anytime from `Settings → App Guide` or the `?` icon on Home)
-          - **Fixed In-App Update Installer:** Launches the Android package installer strictly on the main thread with an Activity context, caches the downloaded APK, validates file size, and keeps an explicit **`Install Update Now`** button visible in both the popup and Settings!
+          ### ✨ What's New in v4.2.0
+          - **Premium Refined Palette & Stylish Buttons:** Replaced flat all-sky-blue buttons with an **Apple TV+ / Linear-inspired obsidian + Royal Indigo-Violet gradient palette** (`#6366F1 → #8B5CF6`), warm cinema amber `★` ratings, frosted hairline-bordered chips, and sleek rounded **squircle header icon buttons**
+          - **Modern Pill-Dock Bottom Navigation:** Upgraded bottom bar to a crisp floating-feel rounded dock with smooth gradient active capsule and modern rounded icons
+          - **Tailored for Indian Movie & OTT Taste (`India Edition`):**
+            - **Auto-Sliding Banner Carousel** blends **Latest Hindi Movies**, **Pan-India hits** (*Bollywood + Telugu + Tamil + Malayalam + Kannada*), and **Popular Indian Web Series**
+            - Added dedicated **Popular Indian Series (OTT)** shelf alongside **Latest Hindi Movies** and **Your Watchlist** on Home
+            - **Trending in India** & **Upcoming India** feeds prioritized via TMDB `region=IN`
+          - **Zero Kotlin Warnings** & smooth AOT release performance
           EOF
           )
           if gh release view "$TAG" > /dev/null 2>&1; then

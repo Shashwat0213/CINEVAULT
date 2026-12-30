@@ -309,9 +309,13 @@ class TmdbClient {
         val now = System.currentTimeMillis()
         val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
         val today = fmt.format(java.util.Date(now))
-        val later = fmt.format(java.util.Date(now + 90L * 24L * 60L * 60L * 1000L))
-        val url = "${CineVaultConfig.TMDB_API_URL}/discover/movie?language=en-US&sort_by=popularity.desc&primary_release_date.gte=$today&primary_release_date.lte=$later&page=1"
-        val root = fetchJsonObject(url) ?: return@withContext emptyList()
+        val later = fmt.format(java.util.Date(now + 120L * 24L * 60L * 60L * 1000L))
+        val indiaUrl = "${CineVaultConfig.TMDB_API_URL}/discover/movie?with_original_language=hi%7Cte%7Cta%7Cml%7Ckn&region=IN&sort_by=popularity.desc&primary_release_date.gte=$today&primary_release_date.lte=$later&page=1"
+        val globalUrl = "${CineVaultConfig.TMDB_API_URL}/discover/movie?language=en-US&region=IN&sort_by=popularity.desc&primary_release_date.gte=$today&primary_release_date.lte=$later&page=1"
+        val root = fetchJsonObject(indiaUrl)
+            ?.takeIf { (it.getAsJsonArray("results")?.size() ?: 0) >= 4 }
+            ?: fetchJsonObject(globalUrl)
+            ?: return@withContext emptyList()
         val arr = root.getAsJsonArray("results") ?: return@withContext emptyList()
         arr.mapNotNull { el ->
             val o = el.asJsonObject
@@ -330,15 +334,43 @@ class TmdbClient {
     }
 
     suspend fun fetchTrending(): List<SearchResultItem> = withContext(Dispatchers.IO) {
-        val url = "${CineVaultConfig.TMDB_API_URL}/trending/all/week?language=en-US&page=1"
-        val root = fetchJsonObject(url) ?: return@withContext emptyList()
-        val arr = root.getAsJsonArray("results") ?: return@withContext emptyList()
-        arr.mapNotNull { el ->
+        val now = System.currentTimeMillis()
+        val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+        val today = fmt.format(java.util.Date(now))
+        val yearAgo = fmt.format(java.util.Date(now - 365L * 24L * 60L * 60L * 1000L))
+        // Pan-India popular cinema (Bollywood + Telugu + Tamil + Malayalam + Kannada)
+        val panIndiaUrl = "${CineVaultConfig.TMDB_API_URL}/discover/movie?with_original_language=hi%7Cte%7Cta%7Cml%7Ckn&region=IN&sort_by=popularity.desc&primary_release_date.gte=$yearAgo&primary_release_date.lte=$today&vote_count.gte=10&page=1"
+        val globalIndiaUrl = "${CineVaultConfig.TMDB_API_URL}/trending/all/week?region=IN&language=en-US&page=1"
+
+        val panIndia = fetchJsonObject(panIndiaUrl)?.getAsJsonArray("results")?.mapNotNull { el ->
+            val o = el.asJsonObject
+            val id = o.int("id") ?: return@mapNotNull null
+            val poster = posterUrl(o.strOrNull("poster_path"), "w500")
+            if (poster.isBlank()) return@mapNotNull null
+            val date = o.str("release_date")
+            SearchResultItem(
+                source = "tmdb",
+                sourceId = "tmdb_m_$id",
+                tmdbId = id,
+                type = "movie",
+                title = o.str("title").ifBlank { o.str("original_title").ifBlank { "Untitled" } },
+                year = date.take(4).ifBlank { "—" },
+                releaseDate = date,
+                poster = poster,
+                backdrop = posterUrl(o.strOrNull("backdrop_path"), "w780"),
+                overview = o.str("overview"),
+                rating = o.dbl("vote_average")
+            )
+        }.orEmpty()
+
+        val globalHits = fetchJsonObject(globalIndiaUrl)?.getAsJsonArray("results")?.mapNotNull { el ->
             val o = el.asJsonObject
             val mediaType = o.str("media_type").ifBlank { "movie" }
             if (mediaType == "person") return@mapNotNull null
             val id = o.int("id") ?: return@mapNotNull null
             val isTv = mediaType.equals("tv", ignoreCase = true)
+            val poster = posterUrl(o.strOrNull("poster_path"), "w500")
+            if (poster.isBlank()) return@mapNotNull null
             val title = if (isTv) {
                 o.str("name").ifBlank { o.str("original_name").ifBlank { "Untitled" } }
             } else {
@@ -353,20 +385,25 @@ class TmdbClient {
                 title = title,
                 year = date.take(4).ifBlank { "—" },
                 releaseDate = date,
-                poster = posterUrl(o.strOrNull("poster_path"), "w500"),
+                poster = poster,
                 backdrop = posterUrl(o.strOrNull("backdrop_path"), "w780"),
                 overview = o.str("overview"),
                 rating = o.dbl("vote_average")
             )
-        }.take(20)
+        }.orEmpty()
+
+        // Blend: prioritize Indian cinema heavily with top India-trending global hits mixed in
+        (panIndia.take(14) + globalHits.take(6))
+            .distinctBy { "${it.type}-${it.tmdbId}" }
+            .take(20)
     }
 
     suspend fun fetchLatestHindiMovies(): List<SearchResultItem> = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
         val today = fmt.format(java.util.Date(now))
-        val sixMonthsAgo = fmt.format(java.util.Date(now - 240L * 24L * 60L * 60L * 1000L))
-        val url = "${CineVaultConfig.TMDB_API_URL}/discover/movie?with_original_language=hi&region=IN&sort_by=popularity.desc&primary_release_date.gte=$sixMonthsAgo&primary_release_date.lte=$today&vote_count.gte=5&page=1"
+        val tenMonthsAgo = fmt.format(java.util.Date(now - 300L * 24L * 60L * 60L * 1000L))
+        val url = "${CineVaultConfig.TMDB_API_URL}/discover/movie?with_original_language=hi&region=IN&sort_by=popularity.desc&primary_release_date.gte=$tenMonthsAgo&primary_release_date.lte=$today&vote_count.gte=5&page=1"
         val fallbackUrl = "${CineVaultConfig.TMDB_API_URL}/discover/movie?with_original_language=hi&region=IN&sort_by=popularity.desc&page=1"
         val root = fetchJsonObject(url)
             ?.takeIf { (it.getAsJsonArray("results")?.size() ?: 0) >= 4 }
@@ -393,6 +430,32 @@ class TmdbClient {
                 rating = o.dbl("vote_average")
             )
         }.take(16)
+    }
+
+    suspend fun fetchIndianWebSeries(): List<SearchResultItem> = withContext(Dispatchers.IO) {
+        val url = "${CineVaultConfig.TMDB_API_URL}/discover/tv?with_original_language=hi&sort_by=popularity.desc&vote_count.gte=5&page=1"
+        val root = fetchJsonObject(url) ?: return@withContext emptyList()
+        val arr = root.getAsJsonArray("results") ?: return@withContext emptyList()
+        arr.mapNotNull { el ->
+            val o = el.asJsonObject
+            val id = o.int("id") ?: return@mapNotNull null
+            val poster = posterUrl(o.strOrNull("poster_path"), "w500")
+            if (poster.isBlank()) return@mapNotNull null
+            val date = o.str("first_air_date")
+            SearchResultItem(
+                source = "tmdb",
+                sourceId = "tmdb_tv_$id",
+                tmdbId = id,
+                type = "series",
+                title = o.str("name").ifBlank { o.str("original_name").ifBlank { "Untitled" } },
+                year = date.take(4).ifBlank { "—" },
+                releaseDate = date,
+                poster = poster,
+                backdrop = posterUrl(o.strOrNull("backdrop_path"), "w780"),
+                overview = o.str("overview"),
+                rating = o.dbl("vote_average")
+            )
+        }.take(14)
     }
 
     suspend fun fetchSeasonEpisodes(tmdbId: Int, seasonNumber: Int): List<Episode> = withContext(Dispatchers.IO) {

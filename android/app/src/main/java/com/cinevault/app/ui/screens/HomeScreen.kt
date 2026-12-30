@@ -29,18 +29,15 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -66,7 +63,9 @@ import com.cinevault.app.R
 import com.cinevault.app.data.MovieItem
 import com.cinevault.app.data.SearchResultItem
 import com.cinevault.app.ui.components.FilterChipPill
+import com.cinevault.app.ui.components.HeaderIconButton
 import com.cinevault.app.ui.components.PosterTile
+import com.cinevault.app.ui.components.PremiumButton
 import com.cinevault.app.ui.theme.LocalCvColors
 import com.cinevault.app.viewmodel.AppUiState
 import kotlinx.coroutines.delay
@@ -87,7 +86,7 @@ fun HomeScreen(
     onIncrementEpisode: (String) -> Unit
 ) {
     val c = LocalCvColors.current
-    var feedTab by remember { mutableIntStateOf(0) } // 0 = Trending, 1 = Upcoming
+    var feedTab by remember { mutableIntStateOf(0) } // 0 = Trending in India, 1 = Upcoming
 
     val vaultTmdbKeys = remember(state.vault) {
         state.vault.mapNotNull { m -> m.tmdbId?.let { "${if (m.isSeries) "tv" else "m"}-$it" } }.toSet()
@@ -95,10 +94,15 @@ fun HomeScreen(
     val continueWatching = remember(state.vault) {
         state.vault.filter { it.status == "watching" }.take(10)
     }
-    val bannerItems = remember(state.hindiMovies, state.trendingMovies) {
+    val hindiIds = remember(state.hindiMovies) { state.hindiMovies.mapNotNull { it.tmdbId }.toSet() }
+    val seriesIds = remember(state.indianSeries) { state.indianSeries.mapNotNull { it.tmdbId }.toSet() }
+
+    // Auto-sliding banner prioritizes latest Hindi cinema, Pan-India hits & top Indian web series
+    val bannerItems = remember(state.hindiMovies, state.trendingMovies, state.indianSeries) {
         val hi = state.hindiMovies.filter { it.backdrop.isNotBlank() || it.poster.isNotBlank() }.take(3)
-        val tr = state.trendingMovies.filter { it.backdrop.isNotBlank() || it.poster.isNotBlank() }.take(4)
-        (hi + tr).distinctBy { "${it.type}-${it.tmdbId}" }.take(6)
+        val ind = state.trendingMovies.filter { it.backdrop.isNotBlank() || it.poster.isNotBlank() }.take(2)
+        val ser = state.indianSeries.filter { it.backdrop.isNotBlank() || it.poster.isNotBlank() }.take(2)
+        (hi + ind + ser).distinctBy { "${it.type}-${it.tmdbId}" }.take(6)
     }
 
     LazyVerticalGrid(
@@ -106,11 +110,11 @@ fun HomeScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(c.bg),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Header with Logo, Random Pick, Guide, Search & Account
+        // Stylish Header with Frosted Squircle Icon Buttons
         item(span = { GridItemSpan(2) }) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -120,33 +124,52 @@ fun HomeScreen(
                     painter = painterResource(R.drawable.cinevault_logo),
                     contentDescription = "CineVault",
                     modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .border(1.dp, c.border, RoundedCornerShape(11.dp))
                 )
                 Spacer(Modifier.width(10.dp))
-                Text(
-                    text = "CineVault",
-                    color = c.text,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "CineVault",
+                        color = c.text,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        lineHeight = 22.sp
+                    )
+                    Text(
+                        text = "India Edition",
+                        color = c.textSecondary,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+                HeaderIconButton(
+                    icon = Icons.AutoMirrored.Rounded.HelpOutline,
+                    contentDescription = "App Guide",
+                    tint = c.textSecondary,
+                    onClick = onOpenGuide
                 )
-                IconButton(onClick = onOpenGuide, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Rounded.HelpOutline, contentDescription = "App Guide", tint = c.textSecondary, modifier = Modifier.size(20.dp))
-                }
-                IconButton(onClick = onPickRandom, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Rounded.Casino, contentDescription = "Random pick", tint = c.primary, modifier = Modifier.size(21.dp))
-                }
-                IconButton(onClick = onOpenSearch, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Rounded.Search, contentDescription = "Search", tint = c.text, modifier = Modifier.size(21.dp))
-                }
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(8.dp))
+                HeaderIconButton(
+                    icon = Icons.Rounded.Casino,
+                    contentDescription = "Random pick",
+                    highlighted = true,
+                    onClick = onPickRandom
+                )
+                Spacer(Modifier.width(8.dp))
+                HeaderIconButton(
+                    icon = Icons.Rounded.Search,
+                    contentDescription = "Search",
+                    onClick = onOpenSearch
+                )
+                Spacer(Modifier.width(8.dp))
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(c.surfaceElevated)
-                        .border(1.dp, c.border, CircleShape)
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(c.surface)
+                        .border(1.dp, c.border, RoundedCornerShape(12.dp))
                         .clickable { if (state.authUser != null) onOpenSettings() else onOpenAuth() },
                     contentAlignment = Alignment.Center
                 ) {
@@ -161,13 +184,13 @@ fun HomeScreen(
                             fontSize = 14.sp
                         )
                     } else {
-                        Icon(Icons.Rounded.Person, contentDescription = "Sign in", tint = c.textSecondary, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.Person, contentDescription = "Sign in", tint = c.textSecondary, modifier = Modifier.size(19.dp))
                     }
                 }
             }
         }
 
-        // Continuously Auto-Sliding Banner Carousel (Latest Hindi + Hot Trending)
+        // Auto-Sliding Indian Cinema Banner Carousel
         if (bannerItems.isNotEmpty()) {
             item(span = { GridItemSpan(2) }) {
                 val pagerState = rememberPagerState(pageCount = { bannerItems.size })
@@ -186,12 +209,16 @@ fun HomeScreen(
                         pageSpacing = 12.dp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(216.dp)
+                            .height(222.dp)
                     ) { page ->
                         val item = bannerItems[page]
                         val key = "${if (item.isSeries) "tv" else "m"}-${item.tmdbId}"
                         val inVault = key in vaultTmdbKeys
-                        val isHindi = state.hindiMovies.any { it.tmdbId == item.tmdbId && !item.isSeries }
+                        val badgeLabel = when {
+                            item.isSeries && item.tmdbId in seriesIds -> "INDIAN SERIES"
+                            !item.isSeries && item.tmdbId in hindiIds -> "LATEST HINDI"
+                            else -> "TRENDING IN INDIA"
+                        }
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -211,30 +238,35 @@ fun HomeScreen(
                                     .fillMaxSize()
                                     .background(
                                         Brush.verticalGradient(
-                                            listOf(Color.Black.copy(alpha = 0.08f), Color.Black.copy(alpha = 0.90f))
+                                            listOf(
+                                                Color.Black.copy(alpha = 0.08f),
+                                                Color.Black.copy(alpha = 0.35f),
+                                                Color.Black.copy(alpha = 0.92f)
+                                            )
                                         )
                                     )
                             )
-                            // Top tag pill
+                            // Sleek top-left frosted label
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .align(Alignment.TopStart)
                                     .padding(14.dp)
                                     .clip(RoundedCornerShape(99.dp))
-                                    .background(Color.Black.copy(alpha = 0.62f))
+                                    .background(Color.Black.copy(alpha = 0.65f))
+                                    .border(0.8.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(99.dp))
                                     .padding(horizontal = 10.dp, vertical = 4.dp)
                             ) {
                                 Text(
-                                    text = if (isHindi) "LATEST HINDI" else "TRENDING NOW",
-                                    color = c.primary,
+                                    text = badgeLabel,
+                                    color = Color.White,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 0.8.sp
                                 )
                                 if (item.rating > 0) {
-                                    Spacer(Modifier.width(6.dp))
-                                    Icon(Icons.Rounded.Star, null, tint = c.primary, modifier = Modifier.size(12.dp))
+                                    Spacer(Modifier.width(7.dp))
+                                    Icon(Icons.Rounded.Star, null, tint = c.star, modifier = Modifier.size(12.dp))
                                     Spacer(Modifier.width(2.dp))
                                     Text("%.1f".format(item.rating), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                 }
@@ -247,48 +279,32 @@ fun HomeScreen(
                                 Text(
                                     text = item.title,
                                     color = Color.White,
-                                    fontSize = 20.sp,
+                                    fontSize = 21.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 if (item.year.isNotBlank() && item.year != "—") {
                                     Text(
-                                        text = "${item.year} • ${if (item.isSeries) "TV Series" else "Movie"}",
+                                        text = "${item.year} • ${if (item.isSeries) "Web Series" else "Feature Film"}",
                                         color = Color.White.copy(alpha = 0.78f),
                                         fontSize = 12.sp
                                     )
                                 }
                                 Spacer(Modifier.height(10.dp))
-                                Button(
-                                    onClick = { onAddResult(item, inVault) },
-                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                                    shape = RoundedCornerShape(12.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (inVault) c.success else c.primary,
-                                        contentColor = if (inVault) Color.White else c.onPrimary
-                                    ),
-                                    modifier = Modifier.height(35.dp)
-                                ) {
-                                    Icon(
-                                        if (inVault) Icons.Rounded.Check else Icons.Rounded.Add,
-                                        null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        if (inVault) "In Watchlist" else "Add to Watchlist",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
+                                PremiumButton(
+                                    text = if (inVault) "In Watchlist" else "Add to Watchlist",
+                                    icon = if (inVault) Icons.Rounded.Check else Icons.Rounded.Add,
+                                    successStyle = inVault,
+                                    height = 38.dp,
+                                    onClick = { onAddResult(item, inVault) }
+                                )
                             }
                         }
                     }
 
-                    // Indicator Dots
                     if (bannerItems.size > 1) {
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(10.dp))
                         Row(
                             horizontalArrangement = Arrangement.Center,
                             modifier = Modifier.fillMaxWidth()
@@ -298,11 +314,11 @@ fun HomeScreen(
                                 Box(
                                     modifier = Modifier
                                         .padding(horizontal = 3.dp)
-                                        .height(6.dp)
-                                        .width(if (active) 20.dp else 6.dp)
+                                        .height(5.dp)
+                                        .width(if (active) 22.dp else 6.dp)
                                         .animateContentSize()
                                         .clip(RoundedCornerShape(99.dp))
-                                        .background(if (active) c.primary else c.textMuted.copy(alpha = 0.45f))
+                                        .background(if (active) c.primaryGradient else Brush.horizontalGradient(listOf(c.textMuted.copy(alpha = 0.4f), c.textMuted.copy(alpha = 0.4f))))
                                 )
                             }
                         }
@@ -311,14 +327,11 @@ fun HomeScreen(
             }
         }
 
-        // Latest Hindi Movies Horizontal Shelf
+        // Latest Hindi Movies Row
         if (state.hindiMovies.isNotEmpty()) {
             item(span = { GridItemSpan(2) }) {
                 Column {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        Text("Latest Hindi Movies", color = c.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        Text("NEW", color = c.primary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
+                    SectionHeading("Latest Hindi Movies", "BOLLYWOOD")
                     Spacer(Modifier.height(10.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(state.hindiMovies, key = { "hi-${it.tmdbId}" }) { item ->
@@ -328,11 +341,11 @@ fun HomeScreen(
                                 subtitle = item.year.takeIf { it != "—" } ?: "Hindi",
                                 posterUrl = item.poster,
                                 rating = item.rating,
-                                badge = "HI",
+                                badge = "HINDI",
                                 inVault = inVault,
                                 onClick = { onAddResult(item, true) },
                                 onQuickAdd = { onAddResult(item, false) },
-                                modifier = Modifier.width(126.dp)
+                                modifier = Modifier.width(128.dp)
                             )
                         }
                     }
@@ -340,11 +353,11 @@ fun HomeScreen(
             }
         }
 
-        // Continue Watching (only visible when user has watching items)
+        // Continue Watching (if active)
         if (continueWatching.isNotEmpty()) {
             item(span = { GridItemSpan(2) }) {
                 Column {
-                    Text("Continue Watching", color = c.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    SectionHeading("Continue Watching", "${continueWatching.size}")
                     Spacer(Modifier.height(10.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(continueWatching, key = { "cw-${it.id}" }) { movie ->
@@ -352,6 +365,32 @@ fun HomeScreen(
                                 movie = movie,
                                 onOpen = { onOpenDetail(movie.id) },
                                 onNextEp = { onIncrementEpisode(movie.id) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Popular Indian Web Series Row
+        if (state.indianSeries.isNotEmpty()) {
+            item(span = { GridItemSpan(2) }) {
+                Column {
+                    SectionHeading("Popular Indian Series", "OTT")
+                    Spacer(Modifier.height(10.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(state.indianSeries, key = { "ser-${it.tmdbId}" }) { item ->
+                            val inVault = "tv-${item.tmdbId}" in vaultTmdbKeys
+                            PosterTile(
+                                title = item.title,
+                                subtitle = item.year.takeIf { it != "—" } ?: "Series",
+                                posterUrl = item.poster,
+                                rating = item.rating,
+                                badge = "SERIES",
+                                inVault = inVault,
+                                onClick = { onAddResult(item, true) },
+                                onQuickAdd = { onAddResult(item, false) },
+                                modifier = Modifier.width(128.dp)
                             )
                         }
                     }
@@ -384,7 +423,7 @@ fun HomeScreen(
                                 badge = if (movie.isSeries) "TV" else null,
                                 progress = if (movie.isSeries && movie.effectiveTotalEpisodes > 0) movie.episodeProgressPercent / 100f else null,
                                 onClick = { onOpenDetail(movie.id) },
-                                modifier = Modifier.width(120.dp)
+                                modifier = Modifier.width(122.dp)
                             )
                         }
                     }
@@ -392,14 +431,14 @@ fun HomeScreen(
             }
         }
 
-        // Feed Toggle: Trending | Upcoming
+        // Feed Toggle: Trending in India | Upcoming India
         item(span = { GridItemSpan(2) }) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                FilterChipPill("Trending", feedTab == 0, { feedTab = 0 })
+                FilterChipPill("Trending in India", feedTab == 0, { feedTab = 0 })
                 FilterChipPill("Upcoming", feedTab == 1, { feedTab = 1 })
                 Spacer(Modifier.weight(1f))
                 if (state.isLoadingHome) {
@@ -471,6 +510,26 @@ fun HomeScreen(
 }
 
 @Composable
+private fun SectionHeading(title: String, tag: String) {
+    val c = LocalCvColors.current
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Text(title, color = c.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        Text(
+            text = tag,
+            color = c.textSecondary,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.8.sp,
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .background(c.surfaceElevated)
+                .border(0.8.dp, c.border, RoundedCornerShape(6.dp))
+                .padding(horizontal = 7.dp, vertical = 2.dp)
+        )
+    }
+}
+
+@Composable
 private fun ContinueWatchingCard(
     movie: MovieItem,
     onOpen: () -> Unit,
@@ -527,8 +586,9 @@ private fun ContinueWatchingCard(
             Box(
                 modifier = Modifier
                     .size(32.dp)
-                    .clip(CircleShape)
+                    .clip(RoundedCornerShape(10.dp))
                     .background(c.primary.copy(alpha = 0.16f))
+                    .border(0.8.dp, c.primary.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
                     .clickable(onClick = onNextEp),
                 contentAlignment = Alignment.Center
             ) {

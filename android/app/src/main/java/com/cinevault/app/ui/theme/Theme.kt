@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -25,42 +26,51 @@ data class CvColors(
     val textSecondary: Color,
     val textMuted: Color,
     val primary: Color,
+    val primaryEnd: Color,
     val onPrimary: Color,
+    val star: Color,
     val success: Color,
     val danger: Color,
     val info: Color
-)
+) {
+    val primaryGradient: Brush
+        get() = Brush.horizontalGradient(listOf(primary, primaryEnd))
+}
 
 private val DarkCvColors = CvColors(
     isDark = true,
-    bg = Color(0xFF0A0F18),
-    surface = Color(0xFF121A26),
-    surfaceElevated = Color(0xFF1B2536),
-    border = Color(0x1EFFFFFF),
-    text = Color(0xFFF4F8FC),
-    textSecondary = Color(0xFF9FB0C7),
-    textMuted = Color(0xFF64758B),
-    primary = Color(0xFF38BDF8),
-    onPrimary = Color(0xFF061522),
-    success = Color(0xFF22C55E),
-    danger = Color(0xFFEF4444),
-    info = Color(0xFF7DD3FC)
+    bg = Color(0xFF08090D),
+    surface = Color(0xFF10131A),
+    surfaceElevated = Color(0xFF181D28),
+    border = Color(0x18FFFFFF),
+    text = Color(0xFFF5F7FB),
+    textSecondary = Color(0xFF9AA4B8),
+    textMuted = Color(0xFF636D82),
+    primary = Color(0xFF6366F1),
+    primaryEnd = Color(0xFF8B5CF6),
+    onPrimary = Color(0xFFFFFFFF),
+    star = Color(0xFFF59E0B),
+    success = Color(0xFF10B981),
+    danger = Color(0xFFF43F5E),
+    info = Color(0xFF38BDF8)
 )
 
 private val LightCvColors = CvColors(
     isDark = false,
-    bg = Color(0xFFF3F7FC),
+    bg = Color(0xFFF5F6FA),
     surface = Color(0xFFFFFFFF),
-    surfaceElevated = Color(0xFFE7EFF8),
+    surfaceElevated = Color(0xFFECEEF5),
     border = Color(0x140F172A),
     text = Color(0xFF0F172A),
     textSecondary = Color(0xFF475569),
-    textMuted = Color(0xFF7C8DA3),
-    primary = Color(0xFF0284C7),
+    textMuted = Color(0xFF7B879A),
+    primary = Color(0xFF4F46E5),
+    primaryEnd = Color(0xFF7C3AED),
     onPrimary = Color(0xFFFFFFFF),
-    success = Color(0xFF16A34A),
-    danger = Color(0xFFDC2626),
-    info = Color(0xFF0EA5E9)
+    star = Color(0xFFD97706),
+    success = Color(0xFF059669),
+    danger = Color(0xFFE11D48),
+    info = Color(0xFF0284C7)
 )
 
 val LocalCvColors = staticCompositionLocalOf { DarkCvColors }
@@ -76,7 +86,7 @@ private val CvTypography = Typography(
     bodySmall = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Normal, lineHeight = 16.sp),
     labelLarge = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
     labelMedium = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium),
-    labelSmall = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.2.sp)
+    labelSmall = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.3.sp)
 )
 
 @Composable
@@ -94,6 +104,7 @@ fun CineVaultTheme(
         darkColorScheme(
             primary = cv.primary,
             onPrimary = cv.onPrimary,
+            secondary = cv.primaryEnd,
             background = cv.bg,
             onBackground = cv.text,
             surface = cv.surface,
@@ -107,6 +118,7 @@ fun CineVaultTheme(
         lightColorScheme(
             primary = cv.primary,
             onPrimary = cv.onPrimary,
+            secondary = cv.primaryEnd,
             background = cv.bg,
             onBackground = cv.text,
             surface = cv.surface,

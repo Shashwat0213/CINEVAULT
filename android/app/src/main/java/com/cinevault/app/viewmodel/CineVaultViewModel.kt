@@ -61,6 +61,7 @@ data class AppUiState(
     // Home / Discover
     val trendingMovies: List<SearchResultItem> = emptyList(),
     val hindiMovies: List<SearchResultItem> = emptyList(),
+    val indianSeries: List<SearchResultItem> = emptyList(),
     val upcomingReleases: List<UpcomingRelease> = emptyList(),
     val isLoadingHome: Boolean = false,
     val homeError: String? = null,
@@ -189,14 +190,17 @@ class CineVaultViewModel(app: Application) : AndroidViewModel(app) {
             coroutineScope {
                 val trendJob = async { runCatching { tmdb.fetchTrending() }.getOrDefault(emptyList()) }
                 val hindiJob = async { runCatching { tmdb.fetchLatestHindiMovies() }.getOrDefault(emptyList()) }
+                val seriesJob = async { runCatching { tmdb.fetchIndianWebSeries() }.getOrDefault(emptyList()) }
                 val upJob = async { runCatching { tmdb.fetchUpcomingReleases() }.getOrDefault(emptyList()) }
                 val trend = trendJob.await()
                 val hindi = hindiJob.await()
+                val series = seriesJob.await()
                 val up = upJob.await()
                 _state.update {
                     it.copy(
                         trendingMovies = trend.ifEmpty { it.trendingMovies },
                         hindiMovies = hindi.ifEmpty { it.hindiMovies },
+                        indianSeries = series.ifEmpty { it.indianSeries },
                         upcomingReleases = up.ifEmpty { it.upcomingReleases },
                         isLoadingHome = false,
                         homeError = if (trend.isEmpty() && hindi.isEmpty() && it.trendingMovies.isEmpty()) {

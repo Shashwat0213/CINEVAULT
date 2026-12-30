@@ -145,7 +145,7 @@ object ShareCardGenerator {
             val phPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#1D1D26") }
             canvas.drawRoundRect(posterRect, 40f, 40f, phPaint)
             val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#38BDF8")
+                color = Color.parseColor("#6366F1")
                 textSize = 140f
                 textAlign = Paint.Align.CENTER
                 typeface = Typeface.DEFAULT_BOLD
@@ -164,11 +164,11 @@ object ShareCardGenerator {
             val badgeBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
                 strokeWidth = 2f
-                color = Color.parseColor("#38BDF8")
+                color = Color.parseColor("#6366F1")
             }
             canvas.drawRoundRect(badgeRect, 34f, 34f, badgeBorder)
             val badgeText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#38BDF8")
+                color = Color.parseColor("#6366F1")
                 textSize = 36f
                 textAlign = Paint.Align.CENTER
                 typeface = Typeface.DEFAULT_BOLD
@@ -213,7 +213,7 @@ object ShareCardGenerator {
         // Personal rating pill if rated
         if (movie.userRating > 0) {
             val myPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#38BDF8")
+                color = Color.parseColor("#6366F1")
                 textSize = 32f
                 textAlign = Paint.Align.CENTER
                 typeface = Typeface.DEFAULT_BOLD
@@ -265,7 +265,7 @@ object ShareCardGenerator {
         canvas.drawRoundRect(RectF(36f, 36f, w - 36f, h - 36f), 48f, 48f, borderPaint)
 
         val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#38BDF8")
+            color = Color.parseColor("#6366F1")
             textSize = 30f
             letterSpacing = 0.14f
             typeface = Typeface.DEFAULT_BOLD
@@ -295,7 +295,7 @@ object ShareCardGenerator {
             color = Color.argb(26, 255, 255, 255)
         }
         val tileValPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#38BDF8")
+            color = Color.parseColor("#6366F1")
             textSize = 72f
             typeface = Typeface.DEFAULT_BOLD
             textAlign = Paint.Align.CENTER
@@ -367,7 +367,7 @@ object ShareCardGenerator {
         canvas.drawText("shashwat0213.github.io/CINEVAULT", leftX + logoSize + 20f, topY + 66f, urlPaint)
 
         val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#38BDF8")
+            color = Color.parseColor("#6366F1")
             textSize = 24f
             typeface = Typeface.DEFAULT_BOLD
             textAlign = Paint.Align.RIGHT

@@ -133,7 +133,7 @@ fun PosterTile(
                     Icon(
                         Icons.Rounded.Star,
                         contentDescription = null,
-                        tint = c.primary,
+                        tint = c.star,
                         modifier = Modifier.size(12.dp)
                     )
                     Spacer(Modifier.width(3.dp))
@@ -155,8 +155,13 @@ fun PosterTile(
                         .size(30.dp)
                         .clip(CircleShape)
                         .background(
-                            if (inVault) c.success.copy(alpha = 0.92f)
-                            else Color.Black.copy(alpha = 0.68f)
+                            if (inVault) c.success.copy(alpha = 0.94f)
+                            else Color.Black.copy(alpha = 0.62f)
+                        )
+                        .border(
+                            width = 1.dp,
+                            color = if (inVault) Color.Transparent else Color.White.copy(alpha = 0.22f),
+                            shape = CircleShape
                         )
                         .clickable(onClick = onQuickAdd),
                     contentAlignment = Alignment.Center
@@ -174,13 +179,15 @@ fun PosterTile(
                 Text(
                     text = badge,
                     color = Color.White,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.6.sp,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .padding(8.dp)
                         .clip(RoundedCornerShape(6.dp))
-                        .background(Color.Black.copy(alpha = 0.68f))
+                        .background(Color.Black.copy(alpha = 0.72f))
+                        .border(0.8.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(6.dp))
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                 )
             }
@@ -193,7 +200,7 @@ fun PosterTile(
                         .height(3.dp)
                         .align(Alignment.BottomCenter),
                     color = c.primary,
-                    trackColor = Color.White.copy(alpha = 0.25f)
+                    trackColor = Color.White.copy(alpha = 0.22f)
                 )
             }
         }
@@ -220,6 +227,92 @@ fun PosterTile(
 }
 
 @Composable
+fun HeaderIconButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    tint: Color? = null,
+    highlighted: Boolean = false,
+    onClick: () -> Unit
+) {
+    val c = LocalCvColors.current
+    Box(
+        modifier = Modifier
+            .size(36.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (highlighted) c.primary.copy(alpha = 0.15f) else c.surface)
+            .border(
+                width = 1.dp,
+                color = if (highlighted) c.primary.copy(alpha = 0.45f) else c.border,
+                shape = RoundedCornerShape(12.dp)
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint ?: if (highlighted) c.primary else c.text,
+            modifier = Modifier.size(19.dp)
+        )
+    }
+}
+
+@Composable
+fun PremiumButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    successStyle: Boolean = false,
+    enabled: Boolean = true,
+    height: androidx.compose.ui.unit.Dp = 44.dp
+) {
+    val c = LocalCvColors.current
+    val bgBrush = when {
+        !enabled -> Brush.horizontalGradient(listOf(c.surfaceElevated, c.surfaceElevated))
+        successStyle -> Brush.horizontalGradient(listOf(c.success, Color(0xFF059669)))
+        else -> c.primaryGradient
+    }
+    Box(
+        modifier = modifier
+            .height(height)
+            .clip(RoundedCornerShape(14.dp))
+            .background(bgBrush)
+            .border(
+                width = 1.dp,
+                color = if (enabled) Color.White.copy(alpha = 0.18f) else c.border,
+                shape = RoundedCornerShape(14.dp)
+            )
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (enabled) Color.White else c.textMuted,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(
+                text = text,
+                color = if (enabled) Color.White else c.textMuted,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.2.sp,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
 fun FilterChipPill(
     label: String,
     selected: Boolean,
@@ -229,18 +322,23 @@ fun FilterChipPill(
     val c = LocalCvColors.current
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(99.dp))
-            .background(if (selected) c.primary else c.surfaceElevated)
-            .border(1.dp, if (selected) Color.Transparent else c.border, RoundedCornerShape(99.dp))
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) c.primary.copy(alpha = 0.18f) else c.surface)
+            .border(
+                width = 1.dp,
+                color = if (selected) c.primary.copy(alpha = 0.72f) else c.border,
+                shape = RoundedCornerShape(12.dp)
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
-            color = if (selected) c.onPrimary else c.textSecondary,
+            color = if (selected) (if (c.isDark) Color.White else c.primary) else c.textSecondary,
             fontSize = 12.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1
         )
     }
 }
