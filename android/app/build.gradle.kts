@@ -11,11 +11,22 @@ android {
         applicationId = "CINEVAULT.in"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "5.0.0"
+        versionCode = 12
+        versionName = "5.0.1"
 
         vectorDrawables {
             useSupportLibrary = true
+        }
+    }
+
+    signingConfigs {
+        create("cinevaultRelease") {
+            val envPath = System.getenv("CINEVAULT_KEYSTORE_PATH")
+            val defaultPath = "${System.getProperty("user.home")}/.android/debug.keystore"
+            storeFile = file(if (!envPath.isNullOrBlank()) envPath else defaultPath)
+            storePassword = System.getenv("CINEVAULT_KEYSTORE_PASS") ?: "android"
+            keyAlias = System.getenv("CINEVAULT_KEY_ALIAS") ?: "androiddebugkey"
+            keyPassword = System.getenv("CINEVAULT_KEY_PASS") ?: "android"
         }
     }
 
@@ -24,7 +35,7 @@ android {
             // Non-debuggable AOT build for silky 60/90/120 FPS Compose performance.
             isDebuggable = false
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("cinevaultRelease")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

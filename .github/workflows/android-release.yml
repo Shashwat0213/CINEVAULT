@@ -9,7 +9,7 @@ on:
       tag:
         description: 'Release tag (e.g. v2.0.0)'
         required: true
-        default: 'v5.0.0'
+        default: 'v5.0.1'
 
 permissions:
   contents: write
@@ -42,20 +42,21 @@ jobs:
         env:
           KEYSTORE_B64: ${{ secrets.CINEVAULT_KEYSTORE_B64 }}
         run: |
-          mkdir -p "$HOME/.android"
-          if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
-            echo "Restored fixed signing keystore:"
-            keytool -list -v -keystore "$HOME/.android/debug.keystore" -alias androiddebugkey -storepass android -keypass android | grep -E "SHA1:|SHA256:"
-          else
-            echo "::warning::CINEVAULT_KEYSTORE_B64 secret not set — using ephemeral keystore"
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::CINEVAULT_KEYSTORE_B64 secret is missing!"
+            exit 1
           fi
+          KS_PATH="${{ runner.temp }}/cinevault.keystore"
+          echo "$KEYSTORE_B64" | base64 -d > "$KS_PATH"
+          echo "CINEVAULT_KEYSTORE_PATH=$KS_PATH" >> "$GITHUB_ENV"
+          echo "Restored fixed signing keystore at $KS_PATH:"
+          keytool -list -v -keystore "$KS_PATH" -alias androiddebugkey -storepass android -keypass android | grep -E "SHA1:|SHA256:"
 
       - name: Build Optimized AOT Release APK
         working-directory: android
         run: gradle :app:assembleRelease --no-daemon
 
-      - name: Prepare Release APK
+      - name: Prepare & Verify Release APK Signature
         id: prep
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
@@ -65,6 +66,13 @@ jobs:
           fi
           APK_NAME="CineVault-${TAG}.apk"
           cp "android/app/build/outputs/apk/release/app-release.apk" "${APK_NAME}"
+          ACTUAL_SHA1=$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "${APK_NAME}" | awk '/SHA-1 digest:/ {print tolower($NF)}')
+          echo "Verified APK SHA-1: ${ACTUAL_SHA1}"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "${APK_NAME}"
+          if [ "${ACTUAL_SHA1}" != "5699e509381ee4c70c9bb7f8d9476bf59a7df381" ]; then
+            echo "::error::APK SHA-1 mismatch! Expected 5699e509381ee4c70c9bb7f8d9476bf59a7df381, got ${ACTUAL_SHA1}"
+            exit 1
+          fi
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "apk=${APK_NAME}" >> "$GITHUB_OUTPUT"
           ls -lh "${APK_NAME}"
@@ -76,15 +84,15 @@ jobs:
           TAG="${{ steps.prep.outputs.tag }}"
           APK="${{ steps.prep.outputs.apk }}"
           NOTES=$(cat <<'EOF'
-          ## 🎬 CineVault Android v5.0.0 — 100% Native In-App Google Sign-In!
+          ## 🎬 CineVault Android v5.0.1 — Native Google Sign-In SHA-1 Fix!
 
           Download the attached **`.apk`** file below (Android **8.0+ / API 26–35**).
-          > **One-time install note:** This release switches `applicationId` to **`CINEVAULT.in`** to match your Firebase Android app AND uses a **permanent fixed signing keystore** (`SHA-1: 56:99:E5:09:38:1E:E4:C7:0C:9B:B7:F8:D9:47:6B:F5:9A:7D:F3:81`). Uninstall any older `com.cinevault.app` build once before installing `v5.0.0` — after this, **every future update installs seamlessly in-place**!
+          > **One-time install note:** Because `v5.0.0` had a mismatched CI debug certificate (`71:96:06:...`), uninstall `v5.0.0` once and install **`v5.0.1`** (now verified signed with **`SHA-1: 56:99:E5:09:38:1E:E4:C7:0C:9B:B7:F8:D9:47:6B:F5:9A:7D:F3:81`** matching your Firebase Console!). Every future update will install seamlessly in-place.
 
-          ### ✨ What's New in v5.0.0
-          - **100% Native In-App Google Sign-In (Zero Browser Redirect!):** Uses the official Google Play Services Account Picker directly inside the app — pick your Google account in one tap and sync straight into Firebase Auth & Firestore!
-          - **Exact Firebase App Match:** Package name is now **`CINEVAULT.in`** matching your Firebase Console project `cinevault-bd449`, signed with your registered `SHA-1` certificate stored securely in GitHub Actions Secrets
-          - **All Features Included:** Full-screen premium Login page, Movie Preview Mode (no accidental auto-add), India Edition auto-sliding banner + Latest Hindi / Indian Series / Special Shows, Modern pill-dock navigation, Rich PNG Share Cards, fixed in-app updater, 60/90/120 Hz, and Notifications
+          ### 🔧 Fixed in v5.0.1
+          - **Fixed Google Sign-In Error Code 10 (`DEVELOPER_ERROR`):** Replaced AGP's implicit `debug` keystore lookup with an explicit `cinevaultRelease` signing config pointing directly to the restored keystore AND added a CI `apksigner` SHA-1 assertion so mismatched builds can never be published again
+          - **Package:** `CINEVAULT.in` (exact match to Firebase Console `cinevault-bd449`)
+          - **Verified Cert `SHA-1`:** `56:99:E5:09:38:1E:E4:C7:0C:9B:B7:F8:D9:47:6B:F5:9A:7D:F3:81`
           EOF
           )
           if gh release view "$TAG" > /dev/null 2>&1; then
