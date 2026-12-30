@@ -361,6 +361,40 @@ class TmdbClient {
         }.take(20)
     }
 
+    suspend fun fetchLatestHindiMovies(): List<SearchResultItem> = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+        val today = fmt.format(java.util.Date(now))
+        val sixMonthsAgo = fmt.format(java.util.Date(now - 240L * 24L * 60L * 60L * 1000L))
+        val url = "${CineVaultConfig.TMDB_API_URL}/discover/movie?with_original_language=hi&region=IN&sort_by=popularity.desc&primary_release_date.gte=$sixMonthsAgo&primary_release_date.lte=$today&vote_count.gte=5&page=1"
+        val fallbackUrl = "${CineVaultConfig.TMDB_API_URL}/discover/movie?with_original_language=hi&region=IN&sort_by=popularity.desc&page=1"
+        val root = fetchJsonObject(url)
+            ?.takeIf { (it.getAsJsonArray("results")?.size() ?: 0) >= 4 }
+            ?: fetchJsonObject(fallbackUrl)
+            ?: return@withContext emptyList()
+        val arr = root.getAsJsonArray("results") ?: return@withContext emptyList()
+        arr.mapNotNull { el ->
+            val o = el.asJsonObject
+            val id = o.int("id") ?: return@mapNotNull null
+            val poster = posterUrl(o.strOrNull("poster_path"), "w500")
+            if (poster.isBlank()) return@mapNotNull null
+            val date = o.str("release_date")
+            SearchResultItem(
+                source = "tmdb",
+                sourceId = "tmdb_m_$id",
+                tmdbId = id,
+                type = "movie",
+                title = o.str("title").ifBlank { o.str("original_title").ifBlank { "Untitled" } },
+                year = date.take(4).ifBlank { "—" },
+                releaseDate = date,
+                poster = poster,
+                backdrop = posterUrl(o.strOrNull("backdrop_path"), "w780"),
+                overview = o.str("overview"),
+                rating = o.dbl("vote_average")
+            )
+        }.take(16)
+    }
+
     suspend fun fetchSeasonEpisodes(tmdbId: Int, seasonNumber: Int): List<Episode> = withContext(Dispatchers.IO) {
         val url = "${CineVaultConfig.TMDB_API_URL}/tv/$tmdbId/season/$seasonNumber?language=en-US"
         val root = fetchJsonObject(url) ?: return@withContext emptyList()

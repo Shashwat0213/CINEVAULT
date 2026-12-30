@@ -28,6 +28,8 @@ import com.cinevault.app.data.UpcomingRelease
 import com.cinevault.app.data.WatchProvidersData
 import com.cinevault.app.data.WatchReminderHelper
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -58,6 +60,7 @@ data class AppUiState(
 
     // Home / Discover
     val trendingMovies: List<SearchResultItem> = emptyList(),
+    val hindiMovies: List<SearchResultItem> = emptyList(),
     val upcomingReleases: List<UpcomingRelease> = emptyList(),
     val isLoadingHome: Boolean = false,
     val homeError: String? = null,
@@ -78,6 +81,7 @@ data class AppUiState(
     val detailExtras: DetailExtras = DetailExtras(),
 
     // Dialogs
+    val showAppGuide: Boolean = false,
     val showAuthDialog: Boolean = false,
     val authBusy: Boolean = false,
     val authMessage: String? = null,
@@ -91,6 +95,8 @@ data class AppUiState(
     val isCheckingUpdate: Boolean = false,
     val isDownloadingUpdate: Boolean = false,
     val downloadProgress: Float = 0f,
+    val downloadedUpdateFile: java.io.File? = null,
+    val updateInstallError: String? = null,
     val updateStatusMessage: String? = null,
 
     // Feedback
@@ -115,6 +121,8 @@ class CineVaultViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         WatchReminderHelper.ensureChannels(app)
+        val seenGuide = authPrefs.getBoolean("has_seen_guide_v41", false)
+        _state.update { it.copy(showAppGuide = !seenGuide) }
         viewModelScope.launch {
             val loaded = store.load()
             vaultUpdatedAt = loaded.vaultUpdatedAt
@@ -136,6 +144,15 @@ class CineVaultViewModel(app: Application) : AndroidViewModel(app) {
         observeNetwork()
         loadHomeData()
         checkForUpdates(silent = true)
+    }
+
+    fun openAppGuide() {
+        _state.update { it.copy(showAppGuide = true) }
+    }
+
+    fun dismissAppGuide() {
+        authPrefs.edit().putBoolean("has_seen_guide_v41", true).apply()
+        _state.update { it.copy(showAppGuide = false) }
     }
 
     private fun observeNetwork() {
@@ -169,17 +186,24 @@ class CineVaultViewModel(app: Application) : AndroidViewModel(app) {
         if (_state.value.isLoadingHome) return
         viewModelScope.launch {
             _state.update { it.copy(isLoadingHome = true, homeError = null) }
-            val trend = runCatching { tmdb.fetchTrending() }.getOrDefault(emptyList())
-            val up = runCatching { tmdb.fetchUpcomingReleases() }.getOrDefault(emptyList())
-            _state.update {
-                it.copy(
-                    trendingMovies = trend.ifEmpty { it.trendingMovies },
-                    upcomingReleases = up.ifEmpty { it.upcomingReleases },
-                    isLoadingHome = false,
-                    homeError = if (trend.isEmpty() && it.trendingMovies.isEmpty()) {
-                        "Could not load trending titles. Check your connection."
-                    } else null
-                )
+            coroutineScope {
+                val trendJob = async { runCatching { tmdb.fetchTrending() }.getOrDefault(emptyList()) }
+                val hindiJob = async { runCatching { tmdb.fetchLatestHindiMovies() }.getOrDefault(emptyList()) }
+                val upJob = async { runCatching { tmdb.fetchUpcomingReleases() }.getOrDefault(emptyList()) }
+                val trend = trendJob.await()
+                val hindi = hindiJob.await()
+                val up = upJob.await()
+                _state.update {
+                    it.copy(
+                        trendingMovies = trend.ifEmpty { it.trendingMovies },
+                        hindiMovies = hindi.ifEmpty { it.hindiMovies },
+                        upcomingReleases = up.ifEmpty { it.upcomingReleases },
+                        isLoadingHome = false,
+                        homeError = if (trend.isEmpty() && hindi.isEmpty() && it.trendingMovies.isEmpty()) {
+                            "Could not load latest movies. Check your connection."
+                        } else null
+                    )
+                }
             }
         }
     }
@@ -765,20 +789,23 @@ class CineVaultViewModel(app: Application) : AndroidViewModel(app) {
             _state.update {
                 it.copy(
                     isCheckingUpdate = true,
+                    updateInstallError = null,
                     updateStatusMessage = if (!silent) "Checking GitHub Releases…" else it.updateStatusMessage
                 )
             }
             updater.checkForUpdates()
                 .onSuccess { info ->
+                    val cachedApk = if (info.isUpdateAvailable) updater.getExistingDownloadedApk(info.latestVersion) else null
                     _state.update {
                         it.copy(
                             updateInfo = info,
                             isCheckingUpdate = false,
+                            downloadedUpdateFile = cachedApk,
                             showUpdatePopup = info.isUpdateAvailable,
-                            updateStatusMessage = if (info.isUpdateAvailable) {
-                                "New update v${info.latestVersion} available!"
-                            } else {
-                                "You're up to date (v${BuildConfig.VERSION_NAME})"
+                            updateStatusMessage = when {
+                                cachedApk != null -> "v${info.latestVersion} downloaded — tap Install!"
+                                info.isUpdateAvailable -> "New update v${info.latestVersion} available!"
+                                else -> "You're up to date (v${BuildConfig.VERSION_NAME})"
                             }
                         )
                     }
@@ -805,24 +832,62 @@ class CineVaultViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun openUpdatePopup() { _state.update { it.copy(showUpdatePopup = true) } }
+    fun openUpdatePopup() { _state.update { it.copy(showUpdatePopup = true, updateInstallError = null) } }
     fun dismissUpdatePopup() { _state.update { it.copy(showUpdatePopup = false) } }
 
-    fun startUpdateDownload(onNeedPermission: () -> Unit) {
+    fun setUpdateInstallError(msg: String?) {
+        _state.update { it.copy(updateInstallError = msg) }
+    }
+
+    fun startUpdateDownload(
+        onNeedPermission: () -> Unit,
+        onReadyToInstall: (java.io.File) -> Unit
+    ) {
         val info = _state.value.updateInfo ?: return
-        if (!updater.canRequestPackageInstalls()) {
-            onNeedPermission()
+        val existing = _state.value.downloadedUpdateFile ?: updater.getExistingDownloadedApk(info.latestVersion)
+        if (existing != null) {
+            _state.update { it.copy(downloadedUpdateFile = existing, updateInstallError = null) }
+            if (!updater.canRequestPackageInstalls()) {
+                onNeedPermission()
+            } else {
+                onReadyToInstall(existing)
+            }
+            return
+        }
+        if (info.downloadUrl.isBlank()) {
+            _state.update { it.copy(updateInstallError = "APK link missing on release. Tap Release Notes to download.") }
             return
         }
         viewModelScope.launch {
-            _state.update { it.copy(isDownloadingUpdate = true, downloadProgress = 0f) }
-            updater.downloadAndInstallApk(info.downloadUrl, info.latestVersion) { p ->
+            _state.update {
+                it.copy(
+                    isDownloadingUpdate = true,
+                    downloadProgress = 0f,
+                    updateInstallError = null
+                )
+            }
+            updater.downloadApk(info.downloadUrl, info.latestVersion, info.apkSizeBytes) { p ->
                 _state.update { it.copy(downloadProgress = p) }
-            }.onSuccess {
-                _state.update { it.copy(isDownloadingUpdate = false, showUpdatePopup = false) }
+            }.onSuccess { file ->
+                _state.update {
+                    it.copy(
+                        isDownloadingUpdate = false,
+                        downloadedUpdateFile = file,
+                        updateStatusMessage = "v${info.latestVersion} ready — tap Install!"
+                    )
+                }
+                if (!updater.canRequestPackageInstalls()) {
+                    onNeedPermission()
+                } else {
+                    onReadyToInstall(file)
+                }
             }.onFailure { err ->
-                _state.update { it.copy(isDownloadingUpdate = false) }
-                showToast(err.message ?: "Download failed")
+                _state.update {
+                    it.copy(
+                        isDownloadingUpdate = false,
+                        updateInstallError = err.message ?: "Download failed. Please retry."
+                    )
+                }
             }
         }
     }

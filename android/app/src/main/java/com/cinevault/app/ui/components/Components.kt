@@ -133,7 +133,7 @@ fun PosterTile(
                     Icon(
                         Icons.Rounded.Star,
                         contentDescription = null,
-                        tint = Color(0xFFF5B700),
+                        tint = c.primary,
                         modifier = Modifier.size(12.dp)
                     )
                     Spacer(Modifier.width(3.dp))
@@ -250,6 +250,8 @@ fun UpdateAvailableDialog(
     info: AppUpdateInfo,
     isDownloading: Boolean,
     downloadProgress: Float,
+    isDownloaded: Boolean,
+    errorMessage: String?,
     onUpdateNow: () -> Unit,
     onOpenGitHub: () -> Unit,
     onDismiss: () -> Unit
@@ -262,7 +264,7 @@ fun UpdateAvailableDialog(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, c.primary.copy(alpha = 0.35f), RoundedCornerShape(24.dp)),
+                .border(1.dp, c.primary.copy(alpha = 0.4f), RoundedCornerShape(24.dp)),
             shape = RoundedCornerShape(24.dp),
             color = c.surface
         ) {
@@ -279,7 +281,12 @@ fun UpdateAvailableDialog(
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Update Available", color = c.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            if (isDownloaded) "Ready to Install" else "Update Available",
+                            color = c.text,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                         val size = if (info.apkSizeBytes > 0) " • %.1f MB".format(info.apkSizeBytes / 1048576f) else ""
                         Text(
                             "v${info.currentVersion} → v${info.latestVersion}$size",
@@ -299,7 +306,7 @@ fun UpdateAvailableDialog(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 200.dp)
+                            .heightIn(max = 190.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(c.surfaceElevated)
                             .verticalScroll(rememberScrollState())
@@ -308,37 +315,143 @@ fun UpdateAvailableDialog(
                         Text(info.releaseNotes, color = c.textSecondary, fontSize = 12.sp, lineHeight = 18.sp)
                     }
                 }
+                if (!errorMessage.isNullOrBlank()) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = errorMessage,
+                        color = c.danger,
+                        fontSize = 12.sp
+                    )
+                }
                 if (isDownloading) {
                     Spacer(Modifier.height(16.dp))
-                    LinearProgressIndicator(
-                        progress = { downloadProgress.coerceIn(0f, 1f) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(99.dp)),
-                        color = c.primary,
-                        trackColor = c.surfaceElevated
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text("Downloading… ${(downloadProgress * 100).toInt()}%", color = c.textSecondary, fontSize = 12.sp)
+                    if (downloadProgress > 0f) {
+                        LinearProgressIndicator(
+                            progress = { downloadProgress.coerceIn(0f, 1f) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(99.dp)),
+                            color = c.primary,
+                            trackColor = c.surfaceElevated
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text("Downloading APK… ${(downloadProgress * 100).toInt()}%", color = c.textSecondary, fontSize = 12.sp)
+                    } else {
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(99.dp)),
+                            color = c.primary,
+                            trackColor = c.surfaceElevated
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text("Starting download…", color = c.textSecondary, fontSize = 12.sp)
+                    }
                 } else {
                     Spacer(Modifier.height(16.dp))
+                    if (isDownloaded) {
+                        Text(
+                            "APK downloaded! Tap below to open Android Installer.",
+                            color = c.success,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Spacer(Modifier.height(8.dp))
+                    }
                     Button(
-                        onClick = if (info.downloadUrl.isNotBlank()) onUpdateNow else onOpenGitHub,
+                        onClick = if (isDownloaded || info.downloadUrl.isNotBlank()) onUpdateNow else onOpenGitHub,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp),
                         shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = c.primary, contentColor = c.onPrimary)
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isDownloaded) c.success else c.primary,
+                            contentColor = if (isDownloaded) Color.White else c.onPrimary
+                        )
                     ) {
-                        Text("Update Now", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text(
+                            when {
+                                isDownloaded -> "Install Update Now"
+                                info.downloadUrl.isNotBlank() -> "Download & Install"
+                                else -> "Open Release Page"
+                            },
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp
+                        )
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        TextButton(onClick = onOpenGitHub) { Text("Release Notes", color = c.textSecondary, fontSize = 12.sp) }
+                        TextButton(onClick = onOpenGitHub) { Text("GitHub Release", color = c.textSecondary, fontSize = 12.sp) }
                         TextButton(onClick = onDismiss) { Text("Later", color = c.textSecondary, fontSize = 12.sp) }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun AppGuideDialog(onDismiss: () -> Unit) {
+    val c = LocalCvColors.current
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, c.primary.copy(alpha = 0.35f), RoundedCornerShape(24.dp)),
+            shape = RoundedCornerShape(24.dp),
+            color = c.surface
+        ) {
+            Column(modifier = Modifier.padding(22.dp)) {
+                Text("Quick Guide", color = c.primary, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Spacer(Modifier.height(4.dp))
+                Text("Welcome to CineVault", color = c.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(14.dp))
+
+                GuideRow("🎞️", "Auto Banner & Latest Hindi", "Swipe or watch the live banner for fresh Hindi & trending releases from TMDB.")
+                GuideRow("🎲", "Random Pick (Dice Icon)", "Can't decide tonight? Tap the dice icon at the top to pick a movie from your watchlist.")
+                GuideRow("➕", "Quick Add & Watchlist", "Tap + on any poster to save it fast. Your Watchlist also shows right on Home!")
+                GuideRow("📤", "Rich Share Card", "Inside any movie, tap Share Card to send a poster preview image with the CineVault link.")
+                GuideRow("⬆️", "In-App Updates", "Get popup alerts for new releases. Download and tap Install Update Now right in the app.")
+
+                Spacer(Modifier.height(18.dp))
+                Button(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = c.primary, contentColor = c.onPrimary)
+                ) {
+                    Text("Got It!", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GuideRow(emoji: String, title: String, desc: String) {
+    val c = LocalCvColors.current
+    Row(
+        verticalAlignment = Alignment.Top,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(c.surfaceElevated),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(emoji, fontSize = 16.sp)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, color = c.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(desc, color = c.textSecondary, fontSize = 11.sp, lineHeight = 16.sp)
         }
     }
 }

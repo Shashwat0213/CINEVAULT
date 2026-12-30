@@ -9,7 +9,7 @@ on:
       tag:
         description: 'Release tag (e.g. v2.0.0)'
         required: true
-        default: 'v4.0.0'
+        default: 'v4.1.0'
 
 permissions:
   contents: write
@@ -63,24 +63,20 @@ jobs:
           TAG="${{ steps.prep.outputs.tag }}"
           APK="${{ steps.prep.outputs.apk }}"
           NOTES=$(cat <<'EOF'
-          ## 🎬 CineVault Android v4.0.0 — Full Clean Native Redesign
+          ## 🎬 CineVault Android v4.1.0 — Sky Blue Refresh, Live Banner & Updater Fix
 
           Download the attached **`.apk`** file below (Android **8.0+ / API 26–35**).
-          > **Note:** Because CI builds use an ephemeral debug keystore, if Android shows a conflicting signature message over an older version, uninstall the old APK once before installing `v4.0.0` (your Firebase cloud data stays safe).
+          > **Note:** Because CI builds use an ephemeral debug keystore, if Android shows a conflicting signature message over an older version, uninstall the old APK once before installing `v4.1.0` (your Firebase cloud data stays safe).
 
-          ### ✨ What's New in v4.0.0
-          - **Brand-New Simple Material 3 Native UI:** Clean, fast, easy-to-use **4-tab layout** (*Home / Search / Watchlist / Settings*) with zero clutter or bloat
-          - **Simple Standard Theme Only:** Removed all extra gimmick themes — now just clean **System / Dark / Light** mode with matched status & navigation bars
-          - **Rich Share Cards + Website Link Preview:**
-            - Tap **Share Card** on any movie/series to generate a crisp **1080×1350 poster preview PNG** with title, rating, genre, and clickable **CineVault website + TMDB links**
-            - Share your **Vault Summary Card** (1080×1080 stats PNG) or **Share App Link** (now with full **Open Graph 1200×630 preview image** on WhatsApp/Telegram/Discord/X!)
-          - **Only Useful Features Kept:**
-            - Live TMDB Search, Trending & Upcoming, Random Pick, Quick Add
-            - Simple Watchlist (*Want / Watching / Watched / Favorites*), Sort, Grid/List toggle
-            - Movie & TV Detail with Where to Watch, Trailer, Star Rating, Personal Notes & Episode Tracker
-            - Firebase Google Sign-In & Email Login + Cloud Sync
-            - Auto Startup **App Update Popup** + Notifications (*Settings → App Updates* right near the top!)
-            - **60 / 90 / 120 Hz** Refresh Rate selector, Daily 8:30 PM & Tonight Reminders, JSON Backup Export/Import
+          ### ✨ What's New in v4.1.0
+          - **Modern Sky Blue Accent Theme:** Replaced yellow buttons with crisp, engaging **Sky Blue** across both **Dark & Light** modes (plus updated Sky Blue **Share Cards**!)
+          - **Lively Home Screen:**
+            - Continuously **auto-sliding Banner Carousel** featuring **Latest Hindi & Hot Trending** movies from TMDB
+            - Dedicated **Latest Hindi Movies** horizontal row
+            - **Your Watchlist** preview row right on Home (with *See All*)
+            - Parallel TMDB loading for faster, smoother startup with zero jitter
+          - **First-Launch Quick Guide:** Clean one-time guide explaining **Random Pick**, **Auto Banner**, **Quick Add**, **Rich Share Cards**, and **In-App Updates** (replay anytime from `Settings → App Guide` or the `?` icon on Home)
+          - **Fixed In-App Update Installer:** Launches the Android package installer strictly on the main thread with an Activity context, caches the downloaded APK, validates file size, and keeps an explicit **`Install Update Now`** button visible in both the popup and Settings!
           EOF
           )
           if gh release view "$TAG" > /dev/null 2>&1; then

@@ -29,8 +29,9 @@ data class AppUpdateInfo(
 class AppUpdater(private val context: Context) {
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
+        .readTimeout(90, TimeUnit.SECONDS)
         .followRedirects(true)
+        .followSslRedirects(true)
         .build()
 
     private val releasesApiUrl = "https://api.github.com/repos/Shashwat0213/CINEVAULT/releases/latest"
@@ -84,9 +85,10 @@ class AppUpdater(private val context: Context) {
         }
     }
 
-    suspend fun downloadAndInstallApk(
+    suspend fun downloadApk(
         downloadUrl: String,
         versionLabel: String,
+        expectedBytes: Long = 0L,
         onProgress: (Float) -> Unit
     ): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
@@ -103,7 +105,7 @@ class AppUpdater(private val context: Context) {
             client.newCall(req).execute().use { res ->
                 if (!res.isSuccessful) error("Download failed (HTTP ${res.code})")
                 val body = res.body ?: error("Empty download response")
-                val total = body.contentLength()
+                val total = if (body.contentLength() > 0L) body.contentLength() else expectedBytes
                 var downloaded = 0L
                 body.byteStream().use { input ->
                     outFile.outputStream().use { output ->
@@ -114,16 +116,26 @@ class AppUpdater(private val context: Context) {
                             output.write(buffer, 0, read)
                             downloaded += read
                             if (total > 0L) {
-                                onProgress((downloaded.toFloat() / total).coerceIn(0f, 1f))
+                                onProgress((downloaded.toFloat() / total).coerceIn(0f, 0.99f))
                             }
                         }
+                        output.flush()
                     }
                 }
             }
+            if (outFile.length() < 500_000L) {
+                runCatching { outFile.delete() }
+                error("Downloaded APK looks incomplete. Please try again.")
+            }
             onProgress(1f)
-            launchInstaller(outFile)
             outFile
         }
+    }
+
+    fun getExistingDownloadedApk(versionLabel: String): File? {
+        val safeVer = versionLabel.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        val f = File(File(context.cacheDir, "updates"), "CineVault-$safeVer.apk")
+        return f.takeIf { it.exists() && it.length() >= 500_000L }
     }
 
     fun canRequestPackageInstalls(): Boolean {
@@ -132,19 +144,29 @@ class AppUpdater(private val context: Context) {
         } else true
     }
 
-    fun openUnknownSourcesSettings() {
+    fun openUnknownSourcesSettings(launcherContext: Context = context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             runCatching {
                 val intent = Intent(
                     Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                     Uri.parse("package:${context.packageName}")
-                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                context.startActivity(intent)
+                )
+                if (launcherContext !is android.app.Activity) {
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                launcherContext.startActivity(intent)
             }
         }
     }
 
-    fun launchInstaller(apkFile: File) {
+    /**
+     * Must be called on the main thread with an Activity context when available
+     * so OEM Android ROMs (MIUI, ColorOS, One UI) reliably show the package installer.
+     */
+    fun launchInstaller(apkFile: File, launcherContext: Context = context): Result<Unit> = runCatching {
+        if (!apkFile.exists() || apkFile.length() < 500_000L) {
+            error("Update file missing. Please re-download.")
+        }
         val uri = FileProvider.getUriForFile(
             context,
             "${context.packageName}.fileprovider",
@@ -153,9 +175,11 @@ class AppUpdater(private val context: Context) {
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/vnd.android.package-archive")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (launcherContext !is android.app.Activity) {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
         }
-        context.startActivity(intent)
+        launcherContext.startActivity(intent)
     }
 
     companion object {

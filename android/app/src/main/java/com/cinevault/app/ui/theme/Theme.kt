@@ -33,34 +33,34 @@ data class CvColors(
 
 private val DarkCvColors = CvColors(
     isDark = true,
-    bg = Color(0xFF0B0B0F),
-    surface = Color(0xFF15151C),
-    surfaceElevated = Color(0xFF1F1F28),
-    border = Color(0x1AFFFFFF),
-    text = Color(0xFFF5F5F7),
-    textSecondary = Color(0xFFA1A1B0),
-    textMuted = Color(0xFF6E6E7D),
-    primary = Color(0xFFF5B700),
-    onPrimary = Color(0xFF0B0B0F),
+    bg = Color(0xFF0A0F18),
+    surface = Color(0xFF121A26),
+    surfaceElevated = Color(0xFF1B2536),
+    border = Color(0x1EFFFFFF),
+    text = Color(0xFFF4F8FC),
+    textSecondary = Color(0xFF9FB0C7),
+    textMuted = Color(0xFF64758B),
+    primary = Color(0xFF38BDF8),
+    onPrimary = Color(0xFF061522),
     success = Color(0xFF22C55E),
     danger = Color(0xFFEF4444),
-    info = Color(0xFF38BDF8)
+    info = Color(0xFF7DD3FC)
 )
 
 private val LightCvColors = CvColors(
     isDark = false,
-    bg = Color(0xFFF6F6F9),
+    bg = Color(0xFFF3F7FC),
     surface = Color(0xFFFFFFFF),
-    surfaceElevated = Color(0xFFECECF2),
-    border = Color(0x14000000),
-    text = Color(0xFF111116),
-    textSecondary = Color(0xFF555562),
-    textMuted = Color(0xFF888896),
-    primary = Color(0xFFC98A00),
+    surfaceElevated = Color(0xFFE7EFF8),
+    border = Color(0x140F172A),
+    text = Color(0xFF0F172A),
+    textSecondary = Color(0xFF475569),
+    textMuted = Color(0xFF7C8DA3),
+    primary = Color(0xFF0284C7),
     onPrimary = Color(0xFFFFFFFF),
     success = Color(0xFF16A34A),
     danger = Color(0xFFDC2626),
-    info = Color(0xFF0284C7)
+    info = Color(0xFF0EA5E9)
 )
 
 val LocalCvColors = staticCompositionLocalOf { DarkCvColors }

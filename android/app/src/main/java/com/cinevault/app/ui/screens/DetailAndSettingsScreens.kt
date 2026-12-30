@@ -478,6 +478,7 @@ fun SettingsScreen(
     onCheckUpdate: () -> Unit,
     onOpenUpdatePopup: () -> Unit,
     onOpenReleasesPage: () -> Unit,
+    onOpenGuide: () -> Unit,
     onThemeModeChange: (String) -> Unit,
     onShareVaultCard: () -> Unit,
     onShareWebsite: () -> Unit,
@@ -505,7 +506,12 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Text("Settings", color = c.text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Text("Settings", color = c.text, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                TextButton(onClick = onOpenGuide) {
+                    Text("App Guide", color = c.primary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
         }
 
         // 1. Account & Sync
@@ -565,9 +571,11 @@ fun SettingsScreen(
 
         // 2. App Updates (right at the top!)
         item {
-            SettingsCard(highlightBorder = state.updateInfo?.isUpdateAvailable == true) {
+            val isDownloaded = state.downloadedUpdateFile != null
+            val hasUpdate = state.updateInfo?.isUpdateAvailable == true
+            SettingsCard(highlightBorder = hasUpdate || isDownloaded) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.SystemUpdate, null, tint = c.primary, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Rounded.SystemUpdate, null, tint = if (isDownloaded) c.success else c.primary, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("App Updates", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                     if (state.isCheckingUpdate) {
@@ -577,21 +585,36 @@ fun SettingsScreen(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     state.updateStatusMessage ?: "Installed: v${BuildConfig.VERSION_NAME}",
-                    color = if (state.updateInfo?.isUpdateAvailable == true) c.primary else c.textSecondary,
+                    color = when {
+                        isDownloaded -> c.success
+                        hasUpdate -> c.primary
+                        else -> c.textSecondary
+                    },
                     fontSize = 12.sp
                 )
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
-                        onClick = if (state.updateInfo?.isUpdateAvailable == true) onOpenUpdatePopup else onCheckUpdate,
+                        onClick = if (hasUpdate || isDownloaded) onOpenUpdatePopup else onCheckUpdate,
                         enabled = !state.isCheckingUpdate,
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = c.primary, contentColor = c.onPrimary)
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isDownloaded) c.success else c.primary,
+                            contentColor = if (isDownloaded) Color.White else c.onPrimary
+                        )
                     ) {
                         Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(if (state.updateInfo?.isUpdateAvailable == true) "Update Now" else "Check Updates", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Text(
+                            when {
+                                isDownloaded -> "Install Update"
+                                hasUpdate -> "Update Now"
+                                else -> "Check Updates"
+                            },
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
                     }
                     OutlinedButton(
                         onClick = onOpenReleasesPage,

@@ -1,5 +1,7 @@
 package com.cinevault.app.ui.screens
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,12 +24,15 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
@@ -40,6 +45,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -63,13 +69,17 @@ import com.cinevault.app.ui.components.FilterChipPill
 import com.cinevault.app.ui.components.PosterTile
 import com.cinevault.app.ui.theme.LocalCvColors
 import com.cinevault.app.viewmodel.AppUiState
+import kotlinx.coroutines.delay
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
     state: AppUiState,
     onOpenSearch: () -> Unit,
+    onOpenWatchlist: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenAuth: () -> Unit,
+    onOpenGuide: () -> Unit,
     onPickRandom: () -> Unit,
     onRefresh: () -> Unit,
     onAddResult: (SearchResultItem, Boolean) -> Unit,
@@ -78,13 +88,18 @@ fun HomeScreen(
 ) {
     val c = LocalCvColors.current
     var feedTab by remember { mutableIntStateOf(0) } // 0 = Trending, 1 = Upcoming
+
     val vaultTmdbKeys = remember(state.vault) {
         state.vault.mapNotNull { m -> m.tmdbId?.let { "${if (m.isSeries) "tv" else "m"}-$it" } }.toSet()
     }
     val continueWatching = remember(state.vault) {
         state.vault.filter { it.status == "watching" }.take(10)
     }
-    val featured = state.trendingMovies.firstOrNull()
+    val bannerItems = remember(state.hindiMovies, state.trendingMovies) {
+        val hi = state.hindiMovies.filter { it.backdrop.isNotBlank() || it.poster.isNotBlank() }.take(3)
+        val tr = state.trendingMovies.filter { it.backdrop.isNotBlank() || it.poster.isNotBlank() }.take(4)
+        (hi + tr).distinctBy { "${it.type}-${it.tmdbId}" }.take(6)
+    }
 
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
@@ -95,7 +110,7 @@ fun HomeScreen(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Minimal Header
+        // Header with Logo, Random Pick, Guide, Search & Account
         item(span = { GridItemSpan(2) }) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -116,12 +131,16 @@ fun HomeScreen(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f)
                 )
-                IconButton(onClick = onPickRandom) {
-                    Icon(Icons.Rounded.Casino, contentDescription = "Random pick", tint = c.textSecondary)
+                IconButton(onClick = onOpenGuide, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Rounded.HelpOutline, contentDescription = "App Guide", tint = c.textSecondary, modifier = Modifier.size(20.dp))
                 }
-                IconButton(onClick = onOpenSearch) {
-                    Icon(Icons.Rounded.Search, contentDescription = "Search", tint = c.text)
+                IconButton(onClick = onPickRandom, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Rounded.Casino, contentDescription = "Random pick", tint = c.primary, modifier = Modifier.size(21.dp))
                 }
+                IconButton(onClick = onOpenSearch, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Rounded.Search, contentDescription = "Search", tint = c.text, modifier = Modifier.size(21.dp))
+                }
+                Spacer(Modifier.width(4.dp))
                 Box(
                     modifier = Modifier
                         .size(34.dp)
@@ -148,84 +167,172 @@ fun HomeScreen(
             }
         }
 
-        // Clean Featured Hero Card
-        if (featured != null) {
+        // Continuously Auto-Sliding Banner Carousel (Latest Hindi + Hot Trending)
+        if (bannerItems.isNotEmpty()) {
             item(span = { GridItemSpan(2) }) {
-                val key = "${if (featured.isSeries) "tv" else "m"}-${featured.tmdbId}"
-                val inVault = key in vaultTmdbKeys
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(210.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(c.surfaceElevated)
-                        .clickable { onAddResult(featured, true) }
-                ) {
-                    AsyncImage(
-                        model = featured.backdrop.ifBlank { featured.poster },
-                        contentDescription = featured.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    Box(
+                val pagerState = rememberPagerState(pageCount = { bannerItems.size })
+                LaunchedEffect(bannerItems.size) {
+                    while (true) {
+                        delay(4200L)
+                        if (!pagerState.isScrollInProgress && bannerItems.size > 1) {
+                            val next = (pagerState.currentPage + 1) % bannerItems.size
+                            pagerState.animateScrollToPage(next)
+                        }
+                    }
+                }
+                Column {
+                    HorizontalPager(
+                        state = pagerState,
+                        pageSpacing = 12.dp,
                         modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(Color.Black.copy(alpha = 0.08f), Color.Black.copy(alpha = 0.88f))
+                            .fillMaxWidth()
+                            .height(216.dp)
+                    ) { page ->
+                        val item = bannerItems[page]
+                        val key = "${if (item.isSeries) "tv" else "m"}-${item.tmdbId}"
+                        val inVault = key in vaultTmdbKeys
+                        val isHindi = state.hindiMovies.any { it.tmdbId == item.tmdbId && !item.isSeries }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(22.dp))
+                                .background(c.surfaceElevated)
+                                .border(1.dp, c.border, RoundedCornerShape(22.dp))
+                                .clickable { onAddResult(item, true) }
+                        ) {
+                            AsyncImage(
+                                model = item.backdrop.ifBlank { item.poster },
+                                contentDescription = item.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(Color.Black.copy(alpha = 0.08f), Color.Black.copy(alpha = 0.90f))
+                                        )
+                                    )
+                            )
+                            // Top tag pill
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(14.dp)
+                                    .clip(RoundedCornerShape(99.dp))
+                                    .background(Color.Black.copy(alpha = 0.62f))
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = if (isHindi) "LATEST HINDI" else "TRENDING NOW",
+                                    color = c.primary,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.8.sp
                                 )
-                            )
-                    )
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(18.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "FEATURED",
-                                color = Color(0xFFF5B700),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.2.sp
-                            )
-                            if (featured.rating > 0) {
-                                Spacer(Modifier.width(8.dp))
-                                Icon(Icons.Rounded.Star, null, tint = Color(0xFFF5B700), modifier = Modifier.size(13.dp))
-                                Spacer(Modifier.width(2.dp))
-                                Text("%.1f".format(featured.rating), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                if (item.rating > 0) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Icon(Icons.Rounded.Star, null, tint = c.primary, modifier = Modifier.size(12.dp))
+                                    Spacer(Modifier.width(2.dp))
+                                    Text("%.1f".format(item.rating), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .padding(16.dp)
+                            ) {
+                                Text(
+                                    text = item.title,
+                                    color = Color.White,
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (item.year.isNotBlank() && item.year != "—") {
+                                    Text(
+                                        text = "${item.year} • ${if (item.isSeries) "TV Series" else "Movie"}",
+                                        color = Color.White.copy(alpha = 0.78f),
+                                        fontSize = 12.sp
+                                    )
+                                }
+                                Spacer(Modifier.height(10.dp))
+                                Button(
+                                    onClick = { onAddResult(item, inVault) },
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (inVault) c.success else c.primary,
+                                        contentColor = if (inVault) Color.White else c.onPrimary
+                                    ),
+                                    modifier = Modifier.height(35.dp)
+                                ) {
+                                    Icon(
+                                        if (inVault) Icons.Rounded.Check else Icons.Rounded.Add,
+                                        null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        if (inVault) "In Watchlist" else "Add to Watchlist",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
                         }
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = featured.title,
-                            color = Color.White,
-                            fontSize = 21.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        Button(
-                            onClick = { onAddResult(featured, inVault) },
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (inVault) Color(0xFF22C55E) else Color(0xFFF5B700),
-                                contentColor = Color(0xFF0B0B0F)
-                            ),
-                            modifier = Modifier.height(36.dp)
+                    }
+
+                    // Indicator Dots
+                    if (bannerItems.size > 1) {
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.Center,
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(
-                                if (inVault) Icons.Rounded.Check else Icons.Rounded.Add,
-                                null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                if (inVault) "In Watchlist" else "Add to Watchlist",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
+                            repeat(bannerItems.size) { idx ->
+                                val active = pagerState.currentPage == idx
+                                Box(
+                                    modifier = Modifier
+                                        .padding(horizontal = 3.dp)
+                                        .height(6.dp)
+                                        .width(if (active) 20.dp else 6.dp)
+                                        .animateContentSize()
+                                        .clip(RoundedCornerShape(99.dp))
+                                        .background(if (active) c.primary else c.textMuted.copy(alpha = 0.45f))
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Latest Hindi Movies Horizontal Shelf
+        if (state.hindiMovies.isNotEmpty()) {
+            item(span = { GridItemSpan(2) }) {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Text("Latest Hindi Movies", color = c.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text("NEW", color = c.primary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(state.hindiMovies, key = { "hi-${it.tmdbId}" }) { item ->
+                            val inVault = "m-${item.tmdbId}" in vaultTmdbKeys
+                            PosterTile(
+                                title = item.title,
+                                subtitle = item.year.takeIf { it != "—" } ?: "Hindi",
+                                posterUrl = item.poster,
+                                rating = item.rating,
+                                badge = "HI",
+                                inVault = inVault,
+                                onClick = { onAddResult(item, true) },
+                                onQuickAdd = { onAddResult(item, false) },
+                                modifier = Modifier.width(126.dp)
                             )
                         }
                     }
@@ -237,15 +344,10 @@ fun HomeScreen(
         if (continueWatching.isNotEmpty()) {
             item(span = { GridItemSpan(2) }) {
                 Column {
-                    Text(
-                        text = "Continue Watching",
-                        color = c.text,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Text("Continue Watching", color = c.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(10.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(continueWatching, key = { it.id }) { movie ->
+                        items(continueWatching, key = { "cw-${it.id}" }) { movie ->
                             ContinueWatchingCard(
                                 movie = movie,
                                 onOpen = { onOpenDetail(movie.id) },
@@ -257,7 +359,40 @@ fun HomeScreen(
             }
         }
 
-        // Simple Feed Toggle: Trending | Upcoming
+        // Your Watchlist Preview directly on Home
+        if (state.vault.isNotEmpty()) {
+            item(span = { GridItemSpan(2) }) {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Text("Your Watchlist", color = c.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text(
+                            text = "See All (${state.vault.size})",
+                            color = c.primary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clickable(onClick = onOpenWatchlist)
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(state.vault.take(10), key = { "home-v-${it.id}" }) { movie ->
+                            PosterTile(
+                                title = movie.title,
+                                subtitle = movie.status.replaceFirstChar { it.uppercase() },
+                                posterUrl = movie.poster,
+                                rating = if (movie.userRating > 0) movie.userRating else movie.tmdbRating,
+                                badge = if (movie.isSeries) "TV" else null,
+                                progress = if (movie.isSeries && movie.effectiveTotalEpisodes > 0) movie.episodeProgressPercent / 100f else null,
+                                onClick = { onOpenDetail(movie.id) },
+                                modifier = Modifier.width(120.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Feed Toggle: Trending | Upcoming
         item(span = { GridItemSpan(2) }) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -273,7 +408,7 @@ fun HomeScreen(
             }
         }
 
-        if (state.homeError != null && state.trendingMovies.isEmpty()) {
+        if (state.homeError != null && state.trendingMovies.isEmpty() && state.hindiMovies.isEmpty()) {
             item(span = { GridItemSpan(2) }) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -289,14 +424,13 @@ fun HomeScreen(
                 }
             }
         } else if (feedTab == 0) {
-            val list = state.trendingMovies.drop(if (featured != null) 1 else 0)
-            items(list, key = { "${it.source}-${it.sourceId}-${it.type}" }) { item ->
+            items(state.trendingMovies, key = { "tr-${it.source}-${it.sourceId}-${it.type}" }) { item ->
                 val key = "${if (item.isSeries) "tv" else "m"}-${item.tmdbId}"
                 val inVault = key in vaultTmdbKeys
                 PosterTile(
                     title = item.title,
                     subtitle = listOfNotNull(
-                        item.year.takeIf { it.isNotBlank() },
+                        item.year.takeIf { it.isNotBlank() && it != "—" },
                         if (item.isSeries) "Series" else "Movie"
                     ).joinToString(" • "),
                     posterUrl = item.poster,

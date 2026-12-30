@@ -258,8 +258,10 @@ class MainActivity : ComponentActivity() {
                                     NavTab.HOME -> HomeScreen(
                                         state = state,
                                         onOpenSearch = { vm.selectTab(NavTab.SEARCH) },
+                                        onOpenWatchlist = { vm.selectTab(NavTab.WATCHLIST) },
                                         onOpenSettings = { vm.selectTab(NavTab.SETTINGS) },
                                         onOpenAuth = { vm.setShowAuthDialog(true) },
+                                        onOpenGuide = { vm.openAppGuide() },
                                         onPickRandom = { haptic(); vm.pickRandomMovie() },
                                         onRefresh = { vm.loadHomeData() },
                                         onAddResult = { item, open -> haptic(); vm.addFromSearch(item, open) },
@@ -292,6 +294,7 @@ class MainActivity : ComponentActivity() {
                                         onOpenReleasesPage = {
                                             openExternalUrl("https://github.com/Shashwat0213/CINEVAULT/releases")
                                         },
+                                        onOpenGuide = { vm.openAppGuide() },
                                         onThemeModeChange = { haptic(); vm.setThemeMode(it) },
                                         onShareVaultCard = { haptic(); vm.shareVaultSummaryCard() },
                                         onShareWebsite = { haptic(); vm.shareAppWebsite() },
@@ -316,18 +319,20 @@ class MainActivity : ComponentActivity() {
                 }
 
                 // Dialogs
+                if (state.showAppGuide && !state.showUpdatePopup) {
+                    com.cinevault.app.ui.components.AppGuideDialog(
+                        onDismiss = { vm.dismissAppGuide() }
+                    )
+                }
+
                 if (state.showUpdatePopup && state.updateInfo != null) {
                     UpdateAvailableDialog(
                         info = state.updateInfo!!,
                         isDownloading = state.isDownloadingUpdate,
                         downloadProgress = state.downloadProgress,
-                        onUpdateNow = {
-                            vm.startUpdateDownload {
-                                pendingInstallAfterPermission = true
-                                vm.showToast("Allow 'Install unknown apps', then return")
-                                vm.updater.openUnknownSourcesSettings()
-                            }
-                        },
+                        isDownloaded = state.downloadedUpdateFile != null,
+                        errorMessage = state.updateInstallError,
+                        onUpdateNow = { triggerUpdateFlow() },
                         onOpenGitHub = { openExternalUrl(state.updateInfo!!.htmlUrl) },
                         onDismiss = { vm.dismissUpdatePopup() }
                     )
@@ -365,12 +370,30 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun triggerUpdateFlow() {
+        vm.startUpdateDownload(
+            onNeedPermission = {
+                pendingInstallAfterPermission = true
+                vm.setUpdateInstallError("Allow 'Install unknown apps' for CineVault, then tap Install Update Now.")
+                vm.updater.openUnknownSourcesSettings(this)
+            },
+            onReadyToInstall = { apkFile ->
+                runOnUiThread {
+                    vm.updater.launchInstaller(apkFile, this)
+                        .onFailure { err ->
+                            vm.setUpdateInstallError(err.message ?: "Could not open installer. Try GitHub Release.")
+                        }
+                }
+            }
+        )
+    }
+
     override fun onResume() {
         super.onResume()
         applyDisplayRefreshRate(vm.state.value.settings.refreshRateMode)
         if (pendingInstallAfterPermission && vm.updater.canRequestPackageInstalls()) {
             pendingInstallAfterPermission = false
-            vm.startUpdateDownload {}
+            triggerUpdateFlow()
         }
     }
 
