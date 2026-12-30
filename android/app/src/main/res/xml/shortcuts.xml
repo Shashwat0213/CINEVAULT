@@ -7,7 +7,7 @@
         android:shortcutShortLabel="@string/shortcut_search">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="com.cinevault.app"
+            android:targetPackage="CINEVAULT.in"
             android:targetClass="com.cinevault.app.MainActivity"
             android:data="cinevault://shortcut/search" />
     </shortcut>
@@ -18,7 +18,7 @@
         android:shortcutShortLabel="@string/shortcut_random">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="com.cinevault.app"
+            android:targetPackage="CINEVAULT.in"
             android:targetClass="com.cinevault.app.MainActivity"
             android:data="cinevault://shortcut/random" />
     </shortcut>
@@ -29,7 +29,7 @@
         android:shortcutShortLabel="@string/shortcut_vault">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="com.cinevault.app"
+            android:targetPackage="CINEVAULT.in"
             android:targetClass="com.cinevault.app.MainActivity"
             android:data="cinevault://shortcut/vault" />
     </shortcut>

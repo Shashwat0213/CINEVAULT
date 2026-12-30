@@ -62,6 +62,7 @@ import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.cinevault.app.data.WatchReminderHelper
 import com.cinevault.app.ui.components.AuthDialog
+import com.cinevault.app.data.CineVaultConfig
 import com.cinevault.app.ui.components.ImportBackupDialog
 import com.cinevault.app.ui.components.ManualAddDialog
 import com.cinevault.app.ui.components.UpdateAvailableDialog
@@ -74,6 +75,11 @@ import com.cinevault.app.ui.theme.CineVaultTheme
 import com.cinevault.app.ui.theme.LocalCvColors
 import com.cinevault.app.viewmodel.CineVaultViewModel
 import com.cinevault.app.viewmodel.NavTab
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.auth.api.signin.GoogleSignInClient
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.android.gms.auth.api.signin.GoogleSignInStatusCodes
+import com.google.android.gms.common.api.ApiException
 import java.io.File
 import kotlin.math.roundToInt
 
@@ -82,6 +88,44 @@ class MainActivity : ComponentActivity() {
     private val vm: CineVaultViewModel by viewModels()
     private var deviceMaxHz by mutableIntStateOf(60)
     private var pendingInstallAfterPermission = false
+
+    private val googleSignInClient: GoogleSignInClient by lazy {
+        val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+            .requestIdToken(CineVaultConfig.FIREBASE_WEB_CLIENT_ID)
+            .requestEmail()
+            .build()
+        GoogleSignIn.getClient(this, gso)
+    }
+
+    private val googleSignInLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
+        try {
+            val account = task.getResult(ApiException::class.java)
+            val idToken = account?.idToken
+            if (!idToken.isNullOrBlank()) {
+                vm.signInWithNativeGoogleIdToken(idToken)
+            } else {
+                vm.setAuthError("Google did not return an ID token. Please try again.")
+            }
+        } catch (e: ApiException) {
+            when (e.statusCode) {
+                GoogleSignInStatusCodes.SIGN_IN_CANCELLED, 12501 -> {
+                    vm.setAuthError("Google Sign-In cancelled.", isError = false)
+                }
+                10 -> {
+                    vm.setAuthError("Google Sign-In config error (code 10): check SHA-1 & package CINEVAULT.in in Firebase.")
+                }
+                7 -> {
+                    vm.setAuthError("Network error during Google Sign-In. Check your internet.")
+                }
+                else -> {
+                    vm.setAuthError("Google Sign-In failed (code ${e.statusCode}). Please try again.")
+                }
+            }
+        }
+    }
 
     private val notifPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -179,7 +223,7 @@ class MainActivity : ComponentActivity() {
                             busy = state.authBusy,
                             message = state.authMessage,
                             isError = state.authIsError,
-                            onGoogleSignIn = { openExternalUrl(vm.buildGoogleAuthUrl()) },
+                            onGoogleSignIn = { launchNativeGoogleSignIn() },
                             onEmailLogin = { e, p -> vm.signInWithEmail(e, p) },
                             onEmailSignUp = { n, e, p -> vm.signUpWithEmail(n, e, p) },
                             onForgotPassword = { vm.sendPasswordReset(it) },
@@ -330,7 +374,10 @@ class MainActivity : ComponentActivity() {
                                         deviceMaxHz = deviceMaxHz,
                                         onOpenAuth = { vm.setShowAuthDialog(true) },
                                         onSyncNow = { vm.syncFromCloud() },
-                                        onLogout = { vm.logout() },
+                                        onLogout = {
+                                            googleSignInClient.signOut()
+                                            vm.logout()
+                                        },
                                         onCheckUpdate = { vm.checkForUpdates(silent = false) },
                                         onOpenUpdatePopup = { vm.openUpdatePopup() },
                                         onOpenReleasesPage = {
@@ -396,6 +443,17 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
+        }
+    }
+
+    private fun launchNativeGoogleSignIn() {
+        vm.setAuthBusy(true, "Opening Google Account Picker…")
+        runCatching {
+            googleSignInClient.signOut().addOnCompleteListener {
+                googleSignInLauncher.launch(googleSignInClient.signInIntent)
+            }
+        }.onFailure { err ->
+            vm.setAuthError("Could not launch Google Sign-In: ${err.message ?: "unknown error"}")
         }
     }
 

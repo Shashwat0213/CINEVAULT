@@ -355,7 +355,7 @@ fun LoginScreen(
 
             Spacer(Modifier.height(22.dp))
             Text(
-                text = "Your watchlist stays safe in Firebase Cloud.\nEmail login runs directly inside the app.",
+                text = "Google & Email sign-in run directly inside the app.\nYour watchlist stays safely synced in Firebase Cloud.",
                 color = c.textMuted,
                 fontSize = 11.sp,
                 textAlign = TextAlign.Center,

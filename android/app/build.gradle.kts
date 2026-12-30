@@ -8,11 +8,11 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.cinevault.app"
+        applicationId = "CINEVAULT.in"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "4.3.0"
+        versionCode = 11
+        versionName = "5.0.0"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -74,6 +74,7 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
 
     implementation("io.coil-kt:coil-compose:2.6.0")
+    implementation("com.google.android.gms:play-services-auth:21.2.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.code.gson:gson:2.11.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")

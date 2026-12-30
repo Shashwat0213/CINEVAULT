@@ -9,7 +9,7 @@ on:
       tag:
         description: 'Release tag (e.g. v2.0.0)'
         required: true
-        default: 'v4.3.0'
+        default: 'v5.0.0'
 
 permissions:
   contents: write
@@ -38,6 +38,19 @@ jobs:
         with:
           gradle-version: '8.8'
 
+      - name: Restore Fixed Signing Keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.CINEVAULT_KEYSTORE_B64 }}
+        run: |
+          mkdir -p "$HOME/.android"
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
+            echo "Restored fixed signing keystore:"
+            keytool -list -v -keystore "$HOME/.android/debug.keystore" -alias androiddebugkey -storepass android -keypass android | grep -E "SHA1:|SHA256:"
+          else
+            echo "::warning::CINEVAULT_KEYSTORE_B64 secret not set — using ephemeral keystore"
+          fi
+
       - name: Build Optimized AOT Release APK
         working-directory: android
         run: gradle :app:assembleRelease --no-daemon
@@ -63,17 +76,15 @@ jobs:
           TAG="${{ steps.prep.outputs.tag }}"
           APK="${{ steps.prep.outputs.apk }}"
           NOTES=$(cat <<'EOF'
-          ## 🎬 CineVault Android v4.3.0 — Premium Login, Preview Mode & Special Shows
+          ## 🎬 CineVault Android v5.0.0 — 100% Native In-App Google Sign-In!
 
           Download the attached **`.apk`** file below (Android **8.0+ / API 26–35**).
-          > **Note:** Because CI builds use an ephemeral debug keystore, if Android shows a conflicting signature message over an older version, uninstall the old APK once before installing `v4.3.0` (your Firebase cloud data stays safe).
+          > **One-time install note:** This release switches `applicationId` to **`CINEVAULT.in`** to match your Firebase Android app AND uses a **permanent fixed signing keystore** (`SHA-1: 56:99:E5:09:38:1E:E4:C7:0C:9B:B7:F8:D9:47:6B:F5:9A:7D:F3:81`). Uninstall any older `com.cinevault.app` build once before installing `v5.0.0` — after this, **every future update installs seamlessly in-place**!
 
-          ### ✨ What's New in v4.3.0
-          - **Full-Screen Premium Login Page:** Replaced the plain login dialog with a dedicated cinema-style login screen featuring ambient obsidian glow, segmented **Sign In / Sign Up**, password show/hide toggle, native in-app email/password authentication, and an **official-style white `"Continue with Google"` button** with the 4-color Google `G` mark
-          - **Movie Preview Mode (No More Accidental Adds!):** Tapping any banner, poster, Hindi movie, web series, or search result now opens its **full Details page** (overview, cast, trailer, Where to Watch, Share Card) *without* auto-adding it to your Watchlist — tap **`Add to Watchlist`** or **`Mark Watched`** whenever you want!
-          - **Auto-Refreshing Latest Movies, Series & Special Shows:**
-            - Added a dedicated **Special Shows (`TOP RATED`)** shelf on Home and mixed it into the auto-sliding banner
-            - Lowered feed cache TTL to **5 minutes** and added **automatic background refresh** on resume (plus manual **Refresh** button on Home) so latest releases stay fresh automatically
+          ### ✨ What's New in v5.0.0
+          - **100% Native In-App Google Sign-In (Zero Browser Redirect!):** Uses the official Google Play Services Account Picker directly inside the app — pick your Google account in one tap and sync straight into Firebase Auth & Firestore!
+          - **Exact Firebase App Match:** Package name is now **`CINEVAULT.in`** matching your Firebase Console project `cinevault-bd449`, signed with your registered `SHA-1` certificate stored securely in GitHub Actions Secrets
+          - **All Features Included:** Full-screen premium Login page, Movie Preview Mode (no accidental auto-add), India Edition auto-sliding banner + Latest Hindi / Indian Series / Special Shows, Modern pill-dock navigation, Rich PNG Share Cards, fixed in-app updater, 60/90/120 Hz, and Notifications
           EOF
           )
           if gh release view "$TAG" > /dev/null 2>&1; then

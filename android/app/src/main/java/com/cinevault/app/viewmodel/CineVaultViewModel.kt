@@ -686,6 +686,27 @@ class CineVaultViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(showAuthDialog = show, authMessage = null, authIsError = false) }
     }
 
+    fun setAuthBusy(busy: Boolean, message: String? = null) {
+        _state.update { it.copy(authBusy = busy, authMessage = message, authIsError = false) }
+    }
+
+    fun setAuthError(message: String, isError: Boolean = true) {
+        _state.update { it.copy(authBusy = false, authMessage = message, authIsError = isError) }
+    }
+
+    fun signInWithNativeGoogleIdToken(idToken: String) {
+        viewModelScope.launch {
+            _state.update { it.copy(authBusy = true, authMessage = "Signing in with Google…", authIsError = false) }
+            firebase.signInWithGoogle(idToken, null)
+                .onSuccess { user -> onAuthSuccess(user) }
+                .onFailure { err ->
+                    _state.update {
+                        it.copy(authBusy = false, authMessage = err.message ?: "Google Sign-In failed", authIsError = true)
+                    }
+                }
+        }
+    }
+
     fun buildGoogleAuthUrl(): String {
         val nonce = UUID.randomUUID().toString()
         authPrefs.edit().putString("pending_google_state", nonce).apply()
