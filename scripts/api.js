@@ -309,12 +309,166 @@
     return movie;
   }
 
+  // 5-minute TTL in-memory cache (matches Android TmdbClient)
+  const responseCache = new Map();
+  const CACHE_TTL_MS = 5 * 60 * 1000;
+
+  function clearCache() {
+    responseCache.clear();
+  }
+
+  function formatDateYMD(ts) {
+    const d = new Date(ts);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return y + "-" + m + "-" + day;
+  }
+
+  async function fetchJsonCached(url, timeoutMs) {
+    const now = Date.now();
+    const hit = responseCache.get(url);
+    if (hit && hit.expiresAt > now) {
+      return hit.data;
+    }
+    const res = await fetchWithTimeout(url, {}, timeoutMs || 15000);
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (responseCache.size > 120) responseCache.clear();
+    responseCache.set(url, { data: data, expiresAt: now + CACHE_TTL_MS });
+    return data;
+  }
+
+  function mapDiscoverItem(m, forceType) {
+    if (!m || !m.id) return null;
+    const mediaType = forceType || (m.media_type === "tv" ? "series" : "movie");
+    if (m.media_type === "person") return null;
+    const isTV = mediaType === "series" || mediaType === "tv";
+    const poster = posterUrl(m.poster_path, "w500");
+    if (!poster) return null;
+    const title = isTV ? (m.name || m.original_name || "Untitled") : (m.title || m.original_title || "Untitled");
+    const dateStr = isTV ? m.first_air_date : m.release_date;
+    return {
+      source: "tmdb",
+      sourceId: "tmdb-" + m.id,
+      tmdbId: m.id,
+      type: isTV ? "series" : "movie",
+      title: title,
+      year: (dateStr || "").slice(0, 4) || "—",
+      releaseDate: dateStr || "",
+      poster: poster,
+      backdrop: posterUrl(m.backdrop_path, "w1280"),
+      overview: m.overview || "",
+      rating: m.vote_average || 0,
+      genre: "",
+      runtime: 0,
+      trailerUrl: ""
+    };
+  }
+
+  async function fetchTrendingIndia() {
+    if (!CFG.TMDB_READY) return [];
+    const now = Date.now();
+    const today = formatDateYMD(now);
+    const yearAgo = formatDateYMD(now - 365 * 24 * 60 * 60 * 1000);
+    const panIndiaUrl = CFG.TMDB_API_URL + "/discover/movie?with_original_language=hi%7Cte%7Cta%7Cml%7Ckn&region=IN&sort_by=popularity.desc&primary_release_date.gte=" + yearAgo + "&primary_release_date.lte=" + today + "&vote_count.gte=10&page=1";
+    const globalIndiaUrl = CFG.TMDB_API_URL + "/trending/all/week?region=IN&language=en-US&page=1";
+    try {
+      const [panData, globData] = await Promise.all([
+        fetchJsonCached(panIndiaUrl).catch(function () { return null; }),
+        fetchJsonCached(globalIndiaUrl).catch(function () { return null; })
+      ]);
+      const panItems = ((panData && panData.results) || []).map(function (m) { return mapDiscoverItem(m, "movie"); }).filter(Boolean);
+      const globItems = ((globData && globData.results) || []).map(function (m) { return mapDiscoverItem(m, null); }).filter(Boolean);
+      const seen = new Set();
+      const merged = [];
+      panItems.slice(0, 14).concat(globItems.slice(0, 8)).forEach(function (it) {
+        const key = it.type + "-" + it.tmdbId;
+        if (!seen.has(key)) { seen.add(key); merged.push(it); }
+      });
+      return merged.slice(0, 20);
+    } catch (err) { return []; }
+  }
+
+  async function fetchLatestHindiMovies() {
+    if (!CFG.TMDB_READY) return [];
+    const now = Date.now();
+    const today = formatDateYMD(now);
+    const tenMonthsAgo = formatDateYMD(now - 300 * 24 * 60 * 60 * 1000);
+    const primaryUrl = CFG.TMDB_API_URL + "/discover/movie?with_original_language=hi&region=IN&sort_by=popularity.desc&primary_release_date.gte=" + tenMonthsAgo + "&primary_release_date.lte=" + today + "&vote_count.gte=5&page=1";
+    const fallbackUrl = CFG.TMDB_API_URL + "/discover/movie?with_original_language=hi&region=IN&sort_by=popularity.desc&page=1";
+    try {
+      let data = await fetchJsonCached(primaryUrl).catch(function () { return null; });
+      if (!data || !Array.isArray(data.results) || data.results.length < 4) {
+        data = await fetchJsonCached(fallbackUrl).catch(function () { return null; });
+      }
+      return ((data && data.results) || []).map(function (m) { return mapDiscoverItem(m, "movie"); }).filter(Boolean).slice(0, 16);
+    } catch (err) { return []; }
+  }
+
+  async function fetchIndianWebSeries() {
+    if (!CFG.TMDB_READY) return [];
+    const url = CFG.TMDB_API_URL + "/discover/tv?with_original_language=hi&sort_by=popularity.desc&vote_count.gte=5&page=1";
+    try {
+      const data = await fetchJsonCached(url);
+      return ((data && data.results) || []).map(function (m) { return mapDiscoverItem(m, "series"); }).filter(Boolean).slice(0, 14);
+    } catch (err) { return []; }
+  }
+
+  async function fetchSpecialShows() {
+    if (!CFG.TMDB_READY) return [];
+    const url = CFG.TMDB_API_URL + "/discover/tv?region=IN&sort_by=popularity.desc&vote_average.gte=7.4&vote_count.gte=80&page=1";
+    try {
+      const data = await fetchJsonCached(url);
+      return ((data && data.results) || []).map(function (m) { return mapDiscoverItem(m, "series"); }).filter(Boolean).slice(0, 14);
+    } catch (err) { return []; }
+  }
+
+  async function fetchUpcomingIndia() {
+    if (!CFG.TMDB_READY) return [];
+    const now = Date.now();
+    const today = formatDateYMD(now);
+    const later = formatDateYMD(now + 120 * 24 * 60 * 60 * 1000);
+    const indiaUrl = CFG.TMDB_API_URL + "/discover/movie?with_original_language=hi%7Cte%7Cta%7Cml%7Ckn&region=IN&sort_by=popularity.desc&primary_release_date.gte=" + today + "&primary_release_date.lte=" + later + "&page=1";
+    const globalUrl = CFG.TMDB_API_URL + "/discover/movie?language=en-US&region=IN&sort_by=popularity.desc&primary_release_date.gte=" + today + "&primary_release_date.lte=" + later + "&page=1";
+    try {
+      let data = await fetchJsonCached(indiaUrl).catch(function () { return null; });
+      if (!data || !Array.isArray(data.results) || data.results.length < 4) {
+        data = await fetchJsonCached(globalUrl).catch(function () { return null; });
+      }
+      return ((data && data.results) || []).map(function (m) { return mapDiscoverItem(m, "movie"); }).filter(Boolean).slice(0, 16);
+    } catch (err) { return []; }
+  }
+
+  async function fetchSeasonEpisodes(tmdbId, seasonNumber) {
+    if (!CFG.TMDB_READY || !tmdbId) return [];
+    const url = CFG.TMDB_API_URL + "/tv/" + encodeURIComponent(tmdbId) + "/season/" + encodeURIComponent(seasonNumber) + "?language=en-US";
+    try {
+      const data = await fetchJsonCached(url);
+      return ((data && data.episodes) || []).map(function (ep) {
+        return {
+          season: seasonNumber,
+          number: ep.episode_number,
+          title: ep.name || ("Episode " + ep.episode_number),
+          watched: false
+        };
+      });
+    } catch (err) { return []; }
+  }
+
   window.CV_API = {
     searchMovies,
     searchTMDB,
     searchiTunes,
     fetchTMDBDetails,
     fetchSimilarMovies,
+    fetchTrendingIndia,
+    fetchLatestHindiMovies,
+    fetchIndianWebSeries,
+    fetchSpecialShows,
+    fetchUpcomingIndia,
+    fetchSeasonEpisodes,
+    clearCache,
     buildMovieObject,
     posterUrl,
     fetchWithTimeout,

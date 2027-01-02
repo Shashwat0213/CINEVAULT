@@ -27,11 +27,10 @@
     // Streaming (subscription)
     { id: "netflix",   name: "Netflix",         emoji: "🎬", type: "stream", search: "https://www.netflix.com/search?q=" },
     { id: "prime",     name: "Prime Video",     emoji: "🎬", type: "stream", search: "https://www.primevideo.com/search?phrase=" },
-    { id: "hotstar",   name: "Disney+ Hotstar", emoji: "🎬", type: "stream", search: "https://www.hotstar.com/in/search?q=" },
+    { id: "hotstar",   name: "JioHotstar",      emoji: "🎬", type: "stream", search: "https://www.hotstar.com/in/explore?search_query=" },
     { id: "zee5",      name: "ZEE5",            emoji: "🎬", type: "stream", search: "https://www.zee5.com/search?q=" },
     { id: "sonyliv",   name: "Sony LIV",        emoji: "🎬", type: "stream", search: "https://www.sonyliv.com/search?q=" },
     { id: "apple",     name: "Apple TV",        emoji: "🍎", type: "stream", search: "https://tv.apple.com/search?term=" },
-    { id: "jiocinema", name: "JioCinema",       emoji: "🎬", type: "stream", search: "https://www.jiocinema.com/search/" },
 
     // Free (with ads)
     { id: "mxplayer",  name: "MX Player",       emoji: "🆓", type: "free",   search: "https://www.mxplayer.in/search?q=" },
@@ -43,6 +42,11 @@
     // Free archive
     { id: "archive",   name: "Internet Archive",emoji: "📚", type: "archive", search: "https://archive.org/search?query=" }
   ];
+
+  function providerLogoImg(p) {
+    if (!p || !p.logo_path) return "";
+    return '<img class="provider-logo" src="https://image.tmdb.org/t/p/w92' + esc(p.logo_path) + '" alt="" loading="lazy" onerror="this.remove()">';
+  }
 
   /* =========================================================
      FETCH TMDB WATCH PROVIDERS (India region)
@@ -74,7 +78,7 @@
     const q = encodeURIComponent(title + (year && year !== "—" ? " " + year : ""));
 
     let html = '<div class="watch-providers-section">';
-    html += '<label>📺 Where to Watch</label>';
+    html += '<label>📺 Where to Watch (India)</label>';
 
     let hasAnyProvider = false;
 
@@ -85,15 +89,17 @@
       html += '<span class="group-label">✅ Streaming Now:</span>';
       html += '<div class="provider-chips">';
       tmdbWatchData.flatrate.forEach(function (p) {
+        const pname = (p.provider_name || "").toLowerCase();
         const platform = WATCH_PLATFORMS.find(function (pl) {
-          return pl.name.toLowerCase().includes(p.provider_name.toLowerCase()) ||
-                 p.provider_name.toLowerCase().includes(pl.name.toLowerCase());
+          const pln = pl.name.toLowerCase();
+          return pln.includes(pname) || pname.includes(pln) || (pl.id === "hotstar" && (pname.includes("hotstar") || pname.includes("jiocinema")));
         });
         const searchUrl = platform
           ? platform.search + q
           : "https://www.google.com/search?q=" + q + "+" + encodeURIComponent(p.provider_name);
+        const logo = providerLogoImg(p);
         html += '<a class="provider-chip stream" href="' + searchUrl + '" target="_blank" rel="noopener">' +
-                '🎬 ' + esc(p.provider_name) + '</a>';
+                (logo || '🎬 ') + esc(p.provider_name) + '</a>';
       });
       html += '</div></div>';
     }
@@ -108,8 +114,9 @@
         html += '<div class="provider-chips">';
         freeList.forEach(function (p) {
           const searchUrl = "https://www.google.com/search?q=" + q + "+" + encodeURIComponent(p.provider_name);
+          const logo = providerLogoImg(p);
           html += '<a class="provider-chip free" href="' + searchUrl + '" target="_blank" rel="noopener">' +
-                  '✅ ' + esc(p.provider_name) + '</a>';
+                  (logo || '✅ ') + esc(p.provider_name) + '</a>';
         });
         html += '</div></div>';
       }
@@ -125,8 +132,9 @@
         html += '<div class="provider-chips">';
         paidList.forEach(function (p) {
           const searchUrl = "https://www.google.com/search?q=" + q + "+" + encodeURIComponent(p.provider_name);
+          const logo = providerLogoImg(p);
           html += '<a class="provider-chip rent" href="' + searchUrl + '" target="_blank" rel="noopener">' +
-                  '💳 ' + esc(p.provider_name) + '</a>';
+                  (logo || '💳 ') + esc(p.provider_name) + '</a>';
         });
         html += '</div></div>';
       }
@@ -138,7 +146,7 @@
     html += '<div class="provider-chips">';
 
     const searchPlatforms = WATCH_PLATFORMS.filter(function (p) {
-      return ["netflix", "prime", "hotstar", "zee5", "sonyliv", "jiocinema", "youtube", "mxplayer", "archive"].indexOf(p.id) !== -1;
+      return ["netflix", "prime", "hotstar", "zee5", "sonyliv", "youtube", "mxplayer", "archive"].indexOf(p.id) !== -1;
     });
 
     searchPlatforms.forEach(function (p) {

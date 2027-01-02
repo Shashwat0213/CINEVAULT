@@ -42,6 +42,7 @@
 <link rel="stylesheet" href="styles/custom.css">
 <link rel="stylesheet" href="styles/ads.css">
 <link rel="stylesheet" href="styles/silent-button.css">
+<link rel="stylesheet" href="styles/web-features.css">
 
 <style>
 /* Auth Modal Premium Styling */
@@ -123,21 +124,33 @@
     <button class="gateway-close" id="gatewayClose">✕</button>
     
     <div id="gatewayFormContainer">
+      <div class="gateway-brand">
+        <img src="icons/cinevault-logo.png" alt="CineVault">
+        <span style="font-weight:800;font-size:1.15rem;color:#fff;letter-spacing:.4px;">CineVault</span>
+      </div>
       <h2 class="gateway-title" id="gatewayTitle">Join CineVault</h2>
       <p class="gateway-sub" id="gatewaySub">Create an account to start tracking your universe.</p>
+
+      <div class="gateway-segments" role="tablist">
+        <button type="button" class="gateway-seg" id="gwSegLogin" role="tab">Sign In</button>
+        <button type="button" class="gateway-seg active" id="gwSegSignup" role="tab">Sign Up</button>
+      </div>
 
       <form id="gatewayForm">
         <div id="gatewayNameField">
           <input type="text" id="gatewayName" class="gateway-input" placeholder="Your Name" autocomplete="name">
         </div>
         <input type="email" id="gatewayEmail" class="gateway-input" placeholder="Email Address" autocomplete="email">
-        <input type="password" id="gatewayPassword" class="gateway-input" placeholder="Password" autocomplete="current-password">
+        <div class="gateway-pw-wrap">
+          <input type="password" id="gatewayPassword" class="gateway-input" placeholder="Password" autocomplete="current-password">
+          <button type="button" class="gateway-pw-toggle" id="gatewayPwToggle" aria-label="Toggle password visibility">👁</button>
+        </div>
         <div class="gateway-forgot-wrap">
           <button type="button" class="gateway-forgot" id="gatewayForgotBtn">Forgot Password?</button>
         </div>
         <div class="gateway-msg" id="gatewayMsg" role="alert"></div>
 
-        <button type="submit" class="gateway-btn" id="gatewaySubmitBtn" data-mode="signup">Sign Up</button>
+        <button type="submit" class="gateway-btn" id="gatewaySubmitBtn" data-mode="signup">Create Account</button>
       </form>
 
       <div class="gateway-divider">OR</div>
@@ -148,7 +161,7 @@
       </button>
 
       <div class="gateway-toggle">
-        <span id="gatewayToggleText">Already have an account? </span><span id="gatewaySwitchBtn">Login</span>
+        <span id="gatewayToggleText">Already have an account? </span><span id="gatewaySwitchBtn">Sign In</span>
       </div>
     </div>
   </div>
@@ -159,10 +172,16 @@
   <!-- TOP BAR -->
   <header class="top-bar">
     <div class="brand">
-      <div class="brand-name">🎬 CineVault</div>
-      <div class="brand-tag" data-i18n="brand_tag">Your Movie Universe</div>
+      <div class="brand-row">
+        <img src="icons/cinevault-logo.png" alt="CineVault" class="brand-logo-img">
+        <div>
+          <div class="brand-name">CineVault</div>
+          <div class="brand-tag" data-i18n="brand_tag">India Edition • Your Movie Universe</div>
+        </div>
+      </div>
     </div>
     <div class="actions">
+      <button class="btn btn-icon" id="guideBtn" title="Quick App Guide">?</button>
       <button class="btn btn-icon" id="soundToggleBtn" title="Sound On/Off">🔊</button>
       <button class="btn btn-icon" id="langToggleBtn" title="हिंदी में बदलें">EN</button>
       <button class="btn btn-icon" id="themeToggle" title="Light/Dark">🌙</button>
@@ -181,12 +200,14 @@
           <button class="tools-item" id="shareBtn" role="menuitem">🔗 Share Vault</button>
           <button class="tools-item" id="exportBtn" role="menuitem">⬇️ Export Backup</button>
           <button class="tools-item" id="importBtn" role="menuitem">⬆️ Import Backup</button>
+          <div class="tools-divider"></div>
+          <a class="tools-item" href="https://github.com/Shashwat0213/CINEVAULT/releases/latest" target="_blank" rel="noopener" role="menuitem" style="text-decoration:none;">📱 Get Android App (v5.0.1)</a>
         </div>
       </div>
 
       <!-- USER PROFILE (Login hone ke baad dikhega) -->
       <div class="auth-user" id="authUserBox" style="display:none; align-items:center; gap:10px; margin-left:6px;">
-        <span class="auth-avatar" id="authAvatar" style="width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#ffb800,#a855f7);color:#0a0614;font-weight:800;">U</span>
+        <span class="auth-avatar" id="authAvatar" style="width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#6366f1,#8b5cf6);color:#fff;font-weight:800;">U</span>
         <div style="display:flex;flex-direction:column;line-height:1.2;">
           <strong id="authUserName" style="font-size:.8rem;">User</strong>
           <span id="authStatus" style="font-size:.6rem;color:#22c55e;font-weight:700;">Synced</span>
@@ -194,6 +215,7 @@
         <button class="btn btn-sm" id="authLogoutBtn" style="padding:6px 10px;font-size:.65rem;border-color:#ef4444;color:#ef4444;">Logout</button>
       </div>
 
+      <button class="header-signin-btn" id="headerSignInBtn" type="button">Sign In</button>
       <button class="btn" id="manualBtn" data-i18n="manual_add">➕ Add Manually</button>
     </div>
   </header>
@@ -256,6 +278,7 @@
   <!-- THEME PICKER -->
   <section class="theme-picker">
     <span class="theme-picker-label">Theme</span>
+    <div class="swatch" data-accent="indigo" title="CineVault Pro (Indigo)"></div>
     <div class="swatch active" data-accent="gold" title="Cinema Gold"></div>
     <div class="swatch" data-accent="cyan" title="Midnight Blue"></div>
     <div class="swatch" data-accent="purple" title="Royal Purple"></div>
@@ -266,6 +289,9 @@
 
   <!-- CUSTOM THEME PICKER (Phase 7) -->
   <section class="custom-theme-picker" id="customThemePicker" style="display:none"></section>
+
+  <!-- AUTO-SLIDING INDIA EDITION HERO CAROUSEL -->
+  <div class="cv-carousel-wrap" id="cvCarouselWrap"></div>
 
   <!-- SEARCH -->
   <section class="search-area" id="searchArea">
@@ -280,6 +306,9 @@
     </div>
     <div class="results-drop" id="resultsDrop"></div>
   </section>
+
+  <!-- LIVE INDIA EDITION DISCOVERY SHELVES -->
+  <div class="cv-discover-root" id="cvDiscoverRoot"></div>
 
   <!-- CONTINUE WATCHING (Phase 5) -->
   <section class="continue-watching-section" id="continueWatchingSection" style="display:none"></section>
@@ -408,6 +437,9 @@
 
   <footer class="footer">
     © 2026 <span class="brand-inline">CINEVAULT</span> — Powered by Shashwat
+    <div>
+      <a class="cv-app-badge-link" href="https://github.com/Shashwat0213/CINEVAULT/releases/latest" target="_blank" rel="noopener">📱 Download CineVault Android App (v5.0.1)</a>
+    </div>
   </footer>
 
 </div>
@@ -472,6 +504,7 @@
           <button class="mbtn mbtn-ghost" id="btnFav">♡ Favorite</button>
           <button class="mbtn mbtn-ghost" id="btnAddToCollection">📚 Collection</button>
           <button class="mbtn mbtn-ghost" id="btnShareMovie">🔗 Share</button>
+          <button class="mbtn mbtn-ghost" id="btnShareMovieCard">🖼 Share Card</button>
           <button class="mbtn mbtn-ghost" id="btnEdit">✏️ Edit</button>
           <button class="mbtn mbtn-danger" id="btnDelete">🗑 Delete</button>
         </div>
@@ -561,6 +594,7 @@
       <button class="ep-action-btn success" id="markAllWatchedBtn">✅ Mark All Watched</button>
       <button class="ep-action-btn" id="resetAllEpisodesBtn">🔄 Reset All</button>
       <button class="ep-action-btn" id="addEpisodesBtn">➕ Add Episodes</button>
+      <button class="ep-action-btn" id="fetchEpisodeTitlesBtn">↻ Fetch Titles</button>
     </div>
     <div class="episodes-modal-list" id="episodesModalList"></div>
     <div class="episodes-modal-footer">
@@ -759,15 +793,17 @@
 
 <!-- SHARE MODAL -->
 <div class="modal" id="shareModal" role="dialog" aria-hidden="true">
-  <div class="modal-box" style="max-width:560px">
+  <div class="modal-box" style="max-width:580px">
     <button class="modal-close" id="shareClose">✕</button>
     <div class="auth-brand" style="margin-bottom:8px">🔗 SHARE</div>
     <h2 class="modal-title" style="font-size:1.6rem;margin-bottom:8px">Share Your Vault</h2>
-    <p style="color:var(--text-dim);font-size:.82rem;margin-bottom:18px">Generate a shareable text summary.</p>
+    <p style="color:var(--text-dim);font-size:.82rem;margin-bottom:14px">Share a rich CineVault card image or formatted text summary.</p>
+    <div class="share-card-preview-wrap" id="cvShareCardPreview"></div>
     <div class="share-preview" id="sharePreview"></div>
     <div class="share-actions">
-      <button class="btn btn-primary" id="copyShareBtn">📋 Copy Summary</button>
-      <button class="btn" id="shareNativeBtn">🔗 Share via Device</button>
+      <button class="btn btn-primary" id="shareVaultCardBtn">🖼 Share / Save Card</button>
+      <button class="btn" id="copyShareBtn">📋 Copy Summary</button>
+      <button class="btn" id="shareNativeBtn">🔗 Share Text</button>
     </div>
   </div>
 </div>
@@ -863,6 +899,74 @@
   </div>
 </div>
 
+<!-- MOVIE PREVIEW MODAL (Non-destructive preview before adding) -->
+<div class="modal" id="cvPreviewModal" role="dialog" aria-hidden="true">
+  <div class="modal-box cv-preview-box">
+    <button class="modal-close" id="cvPrevClose" style="z-index:5;">✕</button>
+    <div class="cv-preview-hero">
+      <img class="cv-preview-bg" id="cvPrevBg" src="" alt="">
+    </div>
+    <div class="cv-preview-body">
+      <div class="cv-preview-top">
+        <img class="cv-preview-poster" id="cvPrevPoster" src="" alt="">
+        <div class="cv-preview-meta-col">
+          <h2 class="cv-preview-title" id="cvPrevTitle">Title</h2>
+          <div class="cv-preview-tags" id="cvPrevTags"></div>
+        </div>
+      </div>
+      <p class="cv-preview-overview" id="cvPrevOverview"></p>
+      <p class="cv-preview-cast" id="cvPrevCast"></p>
+      <div class="cv-preview-actions">
+        <button type="button" class="cv-btn-premium" id="cvPrevAddBtn">＋ Add to Watchlist</button>
+        <button type="button" class="cv-btn-glass" id="cvPrevTrailerBtn" style="display:none;">▶ Watch Trailer</button>
+        <button type="button" class="cv-btn-glass" id="cvPrevShareBtn">🖼 Share Card</button>
+      </div>
+      <div id="cvPrevWatchBox"></div>
+    </div>
+  </div>
+</div>
+
+<!-- FIRST-LAUNCH QUICK GUIDE MODAL -->
+<div class="modal" id="cvGuideModal" role="dialog" aria-hidden="true">
+  <div class="modal-box" style="max-width:520px">
+    <button class="modal-close" id="cvGuideClose">✕</button>
+    <div class="auth-brand" style="margin-bottom:6px">✨ QUICK GUIDE</div>
+    <h2 class="modal-title" style="font-size:1.65rem;margin-bottom:4px">Welcome to CineVault</h2>
+    <p style="color:var(--text-dim);font-size:.84rem;margin:0;">Everything from our Android app is now live on the web too.</p>
+    <div class="cv-guide-list">
+      <div class="cv-guide-item">
+        <div class="cv-guide-icon">🎬</div>
+        <div>
+          <strong>Live India Edition Feeds</strong>
+          <span>Auto-sliding banner, Latest Hindi Movies, Indian Web Series, Special Shows &amp; Upcoming releases refresh automatically.</span>
+        </div>
+      </div>
+      <div class="cv-guide-item">
+        <div class="cv-guide-icon">👁</div>
+        <div>
+          <strong>Preview Before Adding</strong>
+          <span>Click any banner, poster, or search result to read details, watch trailers &amp; check India OTT providers first. Use <b>+</b> for instant add.</span>
+        </div>
+      </div>
+      <div class="cv-guide-item">
+        <div class="cv-guide-icon">🎲</div>
+        <div>
+          <strong>Random Pick &amp; Episode Tracker</strong>
+          <span>Let Random Pick choose tonight’s watch, and fetch official TMDB episode titles for any web series.</span>
+        </div>
+      </div>
+      <div class="cv-guide-item">
+        <div class="cv-guide-icon">🖼</div>
+        <div>
+          <strong>Share Cards &amp; Cloud Sync</strong>
+          <span>Generate rich PNG share cards for movies or your vault, and sign in with Google/Email to sync with the Android app.</span>
+        </div>
+      </div>
+    </div>
+    <button type="button" class="btn btn-primary" id="cvGuideGotIt" style="width:100%;justify-content:center;">Got It — Start Exploring</button>
+  </div>
+</div>
+
 <!-- TOAST -->
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
@@ -886,6 +990,7 @@
 <script src="scripts/ads.js"></script>
 <script src="scripts/features.js"></script>
 <script src="scripts/silent-button.js"></script>
+<script src="scripts/web-features.js"></script>
 
 <!-- Service Worker -->
 <script>

@@ -77,7 +77,7 @@ const ACHIEVEMENTS_LIST = [
 ========================================================= */
 const APP_CONFIG = {
   name: "CineVault",
-  version: "5.0.0",
+  version: "5.0.1",
   searchDebounce: 350,
   cloudSaveDebounce: 1200,
   maxResults: 12,

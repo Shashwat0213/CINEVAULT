@@ -124,24 +124,26 @@
           }
 
           try {
-            const details = await API.fetchTMDBDetails(itemTmdbId, isTV);
             const result = results.find(function (r) { return r.tmdbId == itemTmdbId; });
             if (!result) return;
-
+            if (window.CV_APP && window.CV_APP.closeModal) window.CV_APP.closeModal();
+            if (window.CV_WEB && window.CV_WEB.openPreview) {
+              setTimeout(function () { window.CV_WEB.openPreview(result); }, 200);
+              return;
+            }
+            const details = await API.fetchTMDBDetails(itemTmdbId, isTV);
             const movie = API.buildMovieObject(result, details || {}, "want");
             state.vault.unshift(movie);
             if (window.CV_APP && window.CV_APP.saveVault) window.CV_APP.saveVault();
             if (window.CV_APP && window.CV_APP.renderAll) window.CV_APP.renderAll();
             toast("✓ " + movie.title + " added");
             if (window.CV_AUTH && window.CV_AUTH.scheduleCloudSave) window.CV_AUTH.scheduleCloudSave();
-
-            if (window.CV_APP && window.CV_APP.closeModal) window.CV_APP.closeModal();
             setTimeout(function () {
               if (window.CV_APP && window.CV_APP.openModal) window.CV_APP.openModal(movie.id);
             }, 300);
           } catch (err) {
             console.error(err);
-            toast("Could not add movie", true);
+            toast("Could not open movie preview", true);
           }
         });
       });

@@ -481,6 +481,12 @@ function renderAll() {
   if (custom && custom.renderAll) {
     custom.renderAll();
   }
+  if (window.CV_WEB && window.CV_WEB.renderCarousel) {
+    window.CV_WEB.renderCarousel();
+  }
+  if (window.CV_WEB && window.CV_WEB.renderDiscoverShelves) {
+    window.CV_WEB.renderDiscoverShelves();
+  }
 }
 
 /* ============ FAVORITE / STATUS ============ */
@@ -1018,8 +1024,13 @@ function bindEvents() {
       const item = e.target.closest("[data-idx]");
       if (item) {
         const idx = parseInt(item.dataset.idx, 10);
-        addMovieFromResult(state.searchResults[idx]);
+        const selected = state.searchResults[idx];
         closeDropdown();
+        if (window.CV_WEB && window.CV_WEB.openPreview) {
+          window.CV_WEB.openPreview(selected);
+        } else {
+          addMovieFromResult(selected);
+        }
       }
     });
   }
@@ -1287,8 +1298,13 @@ function handleSearchKeydown(e) {
     updateHighlight(items);
   } else if (e.key === "Enter" && state.highlightIdx >= 0 && state.searchResults[state.highlightIdx]) {
     e.preventDefault();
-    addMovieFromResult(state.searchResults[state.highlightIdx]);
+    const selected = state.searchResults[state.highlightIdx];
     closeDropdown();
+    if (window.CV_WEB && window.CV_WEB.openPreview) {
+      window.CV_WEB.openPreview(selected);
+    } else {
+      addMovieFromResult(selected);
+    }
   } else if (e.key === "Escape") {
     closeDropdown();
   }

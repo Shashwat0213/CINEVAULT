@@ -25,16 +25,20 @@ document.addEventListener("DOMContentLoaded", function() {
   const gatewayForgot = document.getElementById('gatewayForgotBtn');
   const gatewayWrapper = document.getElementById('gatewayButtonWrapper');
 
-  // Toggle UI between Login and Signup
+  // Toggle UI between Login and Signup (derived from DOM so header button & tabs stay synced)
   if (gatewaySwitch) {
     gatewaySwitch.addEventListener('click', () => {
       if (window.CV_SOUNDS) window.CV_SOUNDS.play('click', 0.2);
-      isLoginMode = !isLoginMode;
+      isLoginMode = !(gatewaySubmit && gatewaySubmit.dataset.mode === "login");
       if (window.CV_AUTH && window.CV_AUTH.setGatewayMessage) window.CV_AUTH.setGatewayMessage('');
+      const segIn = document.getElementById('gwSegLogin');
+      const segUp = document.getElementById('gwSegSignup');
+      if (segIn) segIn.classList.toggle('active', isLoginMode);
+      if (segUp) segUp.classList.toggle('active', !isLoginMode);
       if (isLoginMode) {
         gatewayTitle.textContent = "Welcome Back";
-        gatewaySub.textContent = "Login to continue your movie journey.";
-        gatewaySubmit.textContent = "Login";
+        gatewaySub.textContent = "Sign in to sync your watchlist across web & Android.";
+        gatewaySubmit.textContent = "Sign In";
         gatewaySubmit.dataset.mode = "login";
         gatewayNameField.style.display = "none";
         if (gatewayForgot) gatewayForgot.style.display = "inline-block";
@@ -43,11 +47,11 @@ document.addEventListener("DOMContentLoaded", function() {
       } else {
         gatewayTitle.textContent = "Join CineVault";
         gatewaySub.textContent = "Create an account to start tracking your universe.";
-        gatewaySubmit.textContent = "Sign Up";
+        gatewaySubmit.textContent = "Create Account";
         gatewaySubmit.dataset.mode = "signup";
         gatewayNameField.style.display = "block";
         if (gatewayForgot) gatewayForgot.style.display = "none";
-        gatewaySwitch.textContent = "Login";
+        gatewaySwitch.textContent = "Sign In";
         gatewayToggleText.textContent = "Already have an account? ";
       }
     });
