@@ -638,7 +638,8 @@
       text += "\n";
     }
 
-    text += "Powered by CineVault 🎬";
+    text += "🌐 Website: https://shashwat0213.github.io/CINEVAULT/\n";
+    text += "📱 Android App: https://github.com/Shashwat0213/CINEVAULT/releases/latest";
     return text;
   }
 
@@ -706,10 +707,15 @@
       movieShareBtn.addEventListener("click", function () {
         const m = state.vault.find(function (v) { return v.id === state.modalId; });
         if (!m) return;
-        const text = "🎬 " + m.title + " (" + m.year + ")" +
+        const kind = (m.type === "series" || m.type === "tv") ? "tv" : "movie";
+        const deepLink = m.tmdbId
+          ? "https://shashwat0213.github.io/CINEVAULT/?movie=" + encodeURIComponent(m.tmdbId) + "&type=" + kind
+          : "https://shashwat0213.github.io/CINEVAULT/?q=" + encodeURIComponent(m.title) + "&type=" + kind;
+        const text = "🎬 " + m.title + " (" + (m.year || "—") + ")" +
                      (m.tmdbRating ? "\n⭐ TMDB: " + Number(m.tmdbRating).toFixed(1) : "") +
                      (m.genre ? "\n🎭 " + m.genre : "") +
-                     "\n\nShared from CineVault";
+                     "\n\n🔗 View on CineVault: " + deepLink +
+                     "\n📱 Download Android App: https://github.com/Shashwat0213/CINEVAULT/releases/latest";
 
         if (navigator.share) {
           navigator.share({ title: m.title, text: text }).catch(function () {});

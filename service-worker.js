@@ -3,7 +3,7 @@
    Phase 6: Offline support + Caching strategy
 ========================================================= */
 
-const CACHE_VERSION = "cinevault-v6";
+const CACHE_VERSION = "cinevault-v7";
 const CACHE_NAME = CACHE_VERSION;
 
 // Files to cache for offline access

@@ -52,35 +52,16 @@
 
   function renderCustomThemePicker() {
     const picker = $("customThemePicker");
-    if (!picker) return;
-
-    picker.style.display = "flex";
-    picker.innerHTML = '<span class="theme-picker-label" style="font-size:.65rem;letter-spacing:2px;text-transform:uppercase;color:var(--text-mute);font-weight:800;margin-right:6px">All Themes</span>';
-
-    EXTRA_THEMES.forEach(function (theme) {
-      const btn = document.createElement("button");
-      btn.className = "theme-btn-pro" + (document.body.dataset.accent === theme.id ? " active" : "");
-      btn.dataset.accent = theme.id;
-      btn.innerHTML = '<span class="theme-dot-pro" style="background:' + theme.color + '"></span>' + theme.label;
-      btn.addEventListener("click", function () {
-        applyThemePro(theme.id);
-        playSound("click", 0.25);
-      });
-      picker.appendChild(btn);
-    });
+    if (picker) {
+      picker.style.display = "none";
+      picker.innerHTML = "";
+    }
   }
 
-  function applyThemePro(themeId) {
-    document.body.dataset.accent = themeId;
-    document.querySelectorAll("#customThemePicker .theme-btn-pro").forEach(function (b) {
-      b.classList.toggle("active", b.dataset.accent === themeId);
-    });
-    // Also sync old swatch picker
-    document.querySelectorAll(".swatch").forEach(function (s) {
-      s.classList.toggle("active", s.dataset.accent === themeId);
-    });
+  function applyThemePro() {
+    document.body.dataset.accent = "indigo";
     try {
-      localStorage.setItem("cv_theme_v4", themeId);
+      localStorage.setItem("cv_theme_v4", "indigo");
     } catch (e) {}
   }
 
@@ -418,25 +399,11 @@
      INIT
   ========================================================== */
   function init() {
-    // Apply saved theme
-    try {
-      const saved = localStorage.getItem("cv_theme_v4") || "gold";
-      applyThemePro(saved);
-    } catch (e) {}
-
+    applyThemePro();
     renderCustomThemePicker();
     bindUI();
-    setupShortcuts();
 
-    // Cursor + particles (only on desktop)
-    setTimeout(function () {
-      setupCustomCursor();
-      setupParticles();
-    }, 800);
-
-    console.log("🎬 CineVault Custom module loaded");
-    console.log("   🎨 Extra themes, ✨ Cursor, 💫 Particles, 📚 Smart Collections");
-    console.log("   ⌨️ Shortcut: press 'T' to cycle themes");
+    console.log("🎬 CineVault Custom module loaded (Android Pro Theme)");
   }
 
   if (document.readyState === "loading") {

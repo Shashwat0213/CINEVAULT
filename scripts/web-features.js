@@ -767,9 +767,11 @@
     if (!movie) return;
     toast("🎨 Creating share card...");
     const canvas = await renderMovieCardCanvas(movie);
+    const link = buildMovieDeepLink(movie);
     const text = "🎬 " + movie.title + " (" + (movie.year || "—") + ")" +
                  (movie.tmdbRating ? "\n⭐ TMDB " + Number(movie.tmdbRating).toFixed(1) : "") +
-                 "\n\nTrack movies on CineVault: " + SITE_URL;
+                 "\n\n🔗 View on CineVault: " + link +
+                 "\n📱 Download Android App: " + ANDROID_APK_URL;
     const safeName = (movie.title || "movie").replace(/[^a-z0-9]+/gi, "_").toLowerCase();
     await shareCanvas(canvas, "cinevault_" + safeName + ".png", movie.title, text);
   }
@@ -785,7 +787,7 @@
 
   async function downloadVaultCard() {
     const canvas = activeVaultCardMovie || (await renderVaultCardCanvas());
-    const text = "🎬 My CineVault — " + state.vault.length + " movies & series tracked!\n" + SITE_URL;
+    const text = "🎬 My CineVault — " + state.vault.length + " movies & series tracked!\n\n🌐 Website: " + SITE_URL + "\n📱 Download Android App: " + ANDROID_APK_URL;
     await shareCanvas(canvas, "my_cinevault_card.png", "My CineVault", text);
   }
 
@@ -1004,19 +1006,134 @@
 
     // Keep discovery "+ / ✓" badges synced after vault changes
     window.addEventListener("authStateChanged", function () {
+      updatePendingBadge();
       renderCarousel();
       renderDiscoverShelves();
     });
+
+    // Clean 2-tab Home | My Watchlist navigation
+    document.querySelectorAll("#cvMainNav [data-view]").forEach(function (tab) {
+      tab.addEventListener("click", function () {
+        setView(tab.dataset.view);
+      });
+    });
+  }
+
+  /* =========================================================
+     9. TWO-TAB VIEW SWITCHER (Home | My Watchlist) & PENDING BADGE
+  ========================================================= */
+  let currentView = "home";
+
+  function updatePendingBadge() {
+    const badge = $("cvPendingBadge");
+    if (!badge) return;
+    const pending = (state.vault || []).filter(function (m) {
+      return m.status === "want" || m.status === "watching";
+    }).length;
+    badge.textContent = String(pending);
+  }
+
+  function setView(view) {
+    const next = view === "watchlist" ? "watchlist" : "home";
+    currentView = next;
+    const homeEl = $("cvViewHome");
+    const watchEl = $("cvViewWatchlist");
+    if (homeEl) homeEl.style.display = next === "home" ? "" : "none";
+    if (watchEl) watchEl.style.display = next === "watchlist" ? "" : "none";
+    document.querySelectorAll("#cvMainNav [data-view]").forEach(function (tab) {
+      tab.classList.toggle("active", tab.dataset.view === next);
+    });
+    updatePendingBadge();
+    if (next === "watchlist" && window.CV_APP && window.CV_APP.renderMovies) {
+      window.CV_APP.renderMovies();
+    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  /* =========================================================
+     10. DEEP-LINK HANDLER (?movie=<tmdbId>&type=<movie|tv> or ?q=<title>)
+  ========================================================= */
+  async function handleDeepLink() {
+    const params = new URLSearchParams(window.location.search);
+    const viewParam = params.get("view");
+    if (viewParam === "watchlist") {
+      setView("watchlist");
+    }
+
+    const movieId = params.get("movie") || params.get("id");
+    const typeParam = (params.get("type") || "movie").toLowerCase();
+    const isTV = typeParam === "tv" || typeParam === "series";
+    const queryParam = params.get("q");
+
+    if (!movieId && !queryParam) return;
+
+    // 1. Direct match inside user's local vault
+    if (movieId) {
+      const existing = (state.vault || []).find(function (v) {
+        return v.tmdbId && String(v.tmdbId) === String(movieId) &&
+               ((v.type === "series" || v.type === "tv") === isTV);
+      });
+      if (existing && window.CV_APP && window.CV_APP.openModal) {
+        setTimeout(function () { window.CV_APP.openModal(existing.id); }, 250);
+        return;
+      }
+
+      // 2. Fetch live from TMDB proxy & open Preview Modal
+      if (API.fetchTMDBDetails) {
+        toast("🎬 Loading shared title...");
+        try {
+          const baseUrl = CFG.TMDB_API_URL + "/" + (isTV ? "tv" : "movie") + "/" + encodeURIComponent(movieId);
+          const fetcher = API.fetchWithTimeout || fetch;
+          const res = await fetcher(baseUrl, {}, 15000);
+          if (res && res.ok) {
+            const d = await res.json();
+            const item = {
+              source: "tmdb",
+              sourceId: "tmdb-" + d.id,
+              tmdbId: d.id,
+              type: isTV ? "series" : "movie",
+              title: isTV ? (d.name || d.original_name || "Untitled") : (d.title || d.original_title || "Untitled"),
+              year: ((isTV ? d.first_air_date : d.release_date) || "").slice(0, 4) || "—",
+              releaseDate: (isTV ? d.first_air_date : d.release_date) || "",
+              poster: API.posterUrl ? API.posterUrl(d.poster_path, "w500") : "",
+              backdrop: API.posterUrl ? API.posterUrl(d.backdrop_path, "w1280") : "",
+              overview: d.overview || "",
+              rating: d.vote_average || 0
+            };
+            openPreview(item);
+            return;
+          }
+        } catch (err) {
+          console.warn("Deep-link TMDB lookup failed:", err);
+        }
+      }
+    }
+
+    // 3. Fallback search by title (?q=...)
+    if (queryParam && API.searchMovies) {
+      toast("🔍 Finding \"" + queryParam + "\"...");
+      try {
+        const results = await API.searchMovies(queryParam);
+        if (Array.isArray(results) && results.length > 0) {
+          openPreview(results[0]);
+        }
+      } catch (err) {
+        console.warn("Deep-link query lookup failed:", err);
+      }
+    }
   }
 
   function init() {
     initAuthPolish();
     bindEvents();
+    updatePendingBadge();
     loadDiscoverFeeds(false);
+    handleDeepLink();
 
-    // Show onboarding guide once on first visit
+    // Show onboarding guide once on first visit (skip if opened from a shared movie link)
     try {
-      if (!localStorage.getItem(GUIDE_SEEN_KEY)) {
+      const hasDeepLink = window.location.search.indexOf("movie=") !== -1 || window.location.search.indexOf("q=") !== -1;
+      if (!hasDeepLink && !localStorage.getItem(GUIDE_SEEN_KEY)) {
         setTimeout(openGuide, 950);
       }
     } catch (e) {}
@@ -1027,8 +1144,10 @@
     closePreview: closePreview,
     shareMovieCard: shareMovieCard,
     loadDiscoverFeeds: loadDiscoverFeeds,
-    renderDiscoverShelves: renderDiscoverShelves,
+    renderDiscoverShelves: function () { updatePendingBadge(); renderDiscoverShelves(); },
     renderCarousel: renderCarousel,
+    setView: setView,
+    updatePendingBadge: updatePendingBadge,
     openGuide: openGuide
   };
 

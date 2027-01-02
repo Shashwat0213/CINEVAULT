@@ -107,7 +107,7 @@
 .gateway-toggle span:hover { text-decoration: underline; }
 </style>
 </head>
-<body data-accent="gold">
+<body data-accent="indigo">
 
 <div class="scroll-progress" id="scrollProgress"></div>
 
@@ -182,9 +182,7 @@
     </div>
     <div class="actions">
       <button class="btn btn-icon" id="guideBtn" title="Quick App Guide">?</button>
-      <button class="btn btn-icon" id="soundToggleBtn" title="Sound On/Off">🔊</button>
-      <button class="btn btn-icon" id="langToggleBtn" title="हिंदी में बदलें">EN</button>
-      <button class="btn btn-icon" id="themeToggle" title="Light/Dark">🌙</button>
+      <button class="btn btn-icon" id="themeToggle" title="Dark / Light Mode">🌙</button>
 
       <div class="tools-menu-wrap" id="headerToolsWrap">
         <button class="btn btn-icon" id="headerToolsBtn" title="More tools" aria-haspopup="menu" aria-expanded="false">⋯</button>
@@ -192,16 +190,12 @@
           <button class="tools-item" id="collectionsBtn" role="menuitem">🗂️ Collections</button>
           <button class="tools-item" id="statsBtn" role="menuitem">📊 <span data-i18n="stats">Statistics</span></button>
           <button class="tools-item" id="goalsBtn" role="menuitem">🎯 <span data-i18n="watch_goals">Watch Goals</span></button>
-          <button class="tools-item" id="achievementsBtn" role="menuitem">🏆 Achievements</button>
-          <button class="tools-item" id="calendarBtn" role="menuitem">📅 Watch Calendar</button>
-          <button class="tools-item" id="releaseCalendarBtn" role="menuitem">🗓️ Upcoming Releases</button>
-          <button class="tools-item" id="wallViewBtn" role="menuitem">🌌 Toggle Wall View</button>
           <div class="tools-divider"></div>
           <button class="tools-item" id="shareBtn" role="menuitem">🔗 Share Vault</button>
           <button class="tools-item" id="exportBtn" role="menuitem">⬇️ Export Backup</button>
           <button class="tools-item" id="importBtn" role="menuitem">⬆️ Import Backup</button>
           <div class="tools-divider"></div>
-          <a class="tools-item" href="https://github.com/Shashwat0213/CINEVAULT/releases/latest" target="_blank" rel="noopener" role="menuitem" style="text-decoration:none;">📱 Get Android App (v5.0.1)</a>
+          <a class="tools-item" href="https://github.com/Shashwat0213/CINEVAULT/releases/latest" target="_blank" rel="noopener" role="menuitem" style="text-decoration:none;">⬇ Download Android App (v5.0.2)</a>
         </div>
       </div>
 
@@ -220,80 +214,24 @@
     </div>
   </header>
 
-  <!-- SILENT BUTTON (Gateway) -->
-  <div class="cv-signup-wrapper" id="gatewayButtonWrapper">
-    <div class="stage">
-      <div class="btn" id="cv-silent-btn" role="button" tabindex="0" aria-label="Sign up or Enter">
-        <div class="sh sh-idle"></div>
-        <div class="sh sh-hover"></div>
-        <div class="body">
-          <div class="grain" id="cv-grain"></div>
-          <div class="endl"></div>
-          <div class="endr"></div>
-          <div class="rim"></div>
-          <div class="well"></div>
-          <div class="gap"></div>
-          <div class="gapb"></div>
-          <div class="pressdark"></div>
-          <div class="sphere">
-            <div class="sph-hover"></div>
-            <div class="sph-press"></div>
-            <canvas class="potion" id="cv-potion" width="168" height="168"></canvas>
-            <div class="glow"></div>
-            <div class="rimlite"></div>
-            <div class="rimglow"></div>
-            <div class="blob"></div>
-            <div class="ring"><svg viewBox="0 0 84 84"><circle cx="42" cy="42" r="35"/></svg></div>
-            <div class="icon"><svg viewBox="0 0 84 84"><g class="mail">
-              <path class="flapo" d="M-11,-7.5 L0,-16 L11,-7.5"/>
-              <g class="letter"><rect x="-7.5" y="-5" width="15" height="12" rx="1.5"/><line x1="-4.5" y1="-1.5" x2="4.5" y2="-1.5"/><line x1="-4.5" y1="1.8" x2="2" y2="1.8"/></g>
-              <rect class="env" x="-11" y="-7.5" width="22" height="15" rx="2.5"/>
-              <path class="flapc" d="M-11,-5.5 L0,2.5 L11,-5.5"/>
-            </g></svg></div>
-          </div>
-          <div class="label" id="cv-btn-label">SIGN UP</div>
-          <div class="prints" id="cv-prints"></div>
-        </div>
-      </div>
-    </div>
-  </div>
+  <!-- CLEAN 2-TAB NAVIGATION (Home | My Watchlist) -->
+  <nav class="cv-main-nav" id="cvMainNav" aria-label="Primary">
+    <button type="button" class="cv-nav-tab active" data-view="home" id="cvTabHome">
+      <span>🏠 Home</span>
+    </button>
+    <button type="button" class="cv-nav-tab" data-view="watchlist" id="cvTabWatchlist">
+      <span>📋 My Watchlist</span>
+      <span class="cv-nav-badge" id="cvPendingBadge">0</span>
+    </button>
+    <button type="button" class="cv-nav-tab cv-nav-random" id="heroRandomBtn" title="Pick something to watch">
+      <span>🎲 Random Pick</span>
+    </button>
+    <a class="cv-nav-tab cv-nav-apk" href="https://github.com/Shashwat0213/CINEVAULT/releases/latest" target="_blank" rel="noopener" title="Download Android App APK">
+      <span>⬇ Get Android App</span>
+    </a>
+  </nav>
 
-  <!-- HERO -->
-  <section class="hero" id="mainHeroSection">
-    <div class="hero-eyebrow" data-i18n="hero_eyebrow">✨ Smart Movie Tracker</div>
-    <h1 class="hero-title">
-      <span data-i18n="hero_title_1">Track Every</span><br>
-      <span data-i18n="hero_title_2">Movie You</span> <span class="accent" data-i18n="hero_title_3">Love.</span>
-    </h1>
-    <p class="hero-copy" data-i18n="hero_copy">
-      Search any movie or web series, build your personal watchlist, write reviews, and track episodes. Your movie universe, your rules.
-    </p>
-    <div class="hero-actions">
-      <button class="btn btn-primary" id="heroSearchBtn" data-i18n="hero_search">🔍 Start Searching</button>
-      <button class="btn" id="heroVaultBtn" data-i18n="hero_vault">📋 My Vault</button>
-      <button class="btn" id="heroRandomBtn" data-i18n="hero_random">🎲 Random Pick</button>
-    </div>
-  </section>
-
-  <!-- THEME PICKER -->
-  <section class="theme-picker">
-    <span class="theme-picker-label">Theme</span>
-    <div class="swatch" data-accent="indigo" title="CineVault Pro (Indigo)"></div>
-    <div class="swatch active" data-accent="gold" title="Cinema Gold"></div>
-    <div class="swatch" data-accent="cyan" title="Midnight Blue"></div>
-    <div class="swatch" data-accent="purple" title="Royal Purple"></div>
-    <div class="swatch" data-accent="green" title="Emerald"></div>
-    <div class="swatch" data-accent="red" title="Classic Red"></div>
-    <div class="swatch" data-accent="pink" title="Rose Pink"></div>
-  </section>
-
-  <!-- CUSTOM THEME PICKER (Phase 7) -->
-  <section class="custom-theme-picker" id="customThemePicker" style="display:none"></section>
-
-  <!-- AUTO-SLIDING INDIA EDITION HERO CAROUSEL -->
-  <div class="cv-carousel-wrap" id="cvCarouselWrap"></div>
-
-  <!-- SEARCH -->
+  <!-- SEARCH (Always accessible on both tabs) -->
   <section class="search-area" id="searchArea">
     <div class="search-label">
       <span data-i18n="search_movies">🔍 Search Movies & Series</span>
@@ -301,14 +239,23 @@
     </div>
     <div class="search-input-wrap">
       <span class="search-icon">🔍</span>
-      <input type="text" class="search-input" id="searchInput" placeholder="Try: Loki, RRR, WandaVision, Oppenheimer, Money Heist..." autocomplete="off" spellcheck="false">
+      <input type="text" class="search-input" id="searchInput" placeholder="Try: Stree 2, RRR, Panchayat, Oppenheimer, Loki..." autocomplete="off" spellcheck="false">
       <div class="search-spinner" id="searchSpinner"></div>
     </div>
     <div class="results-drop" id="resultsDrop"></div>
   </section>
 
-  <!-- LIVE INDIA EDITION DISCOVERY SHELVES -->
-  <div class="cv-discover-root" id="cvDiscoverRoot"></div>
+  <!-- ========== HOME VIEW ========== -->
+  <div id="cvViewHome" class="cv-view active">
+    <!-- AUTO-SLIDING INDIA EDITION HERO CAROUSEL -->
+    <div class="cv-carousel-wrap" id="cvCarouselWrap"></div>
+
+    <!-- LIVE INDIA EDITION DISCOVERY SHELVES -->
+    <div class="cv-discover-root" id="cvDiscoverRoot"></div>
+  </div>
+
+  <!-- ========== MY WATCHLIST / PENDING SHOWS VIEW ========== -->
+  <div id="cvViewWatchlist" class="cv-view" style="display:none;">
 
   <!-- CONTINUE WATCHING (Phase 5) -->
   <section class="continue-watching-section" id="continueWatchingSection" style="display:none"></section>
@@ -435,10 +382,12 @@
     </li>
   </ul>
 
+  </div><!-- /#cvViewWatchlist -->
+
   <footer class="footer">
     © 2026 <span class="brand-inline">CINEVAULT</span> — Powered by Shashwat
     <div>
-      <a class="cv-app-badge-link" href="https://github.com/Shashwat0213/CINEVAULT/releases/latest" target="_blank" rel="noopener">📱 Download CineVault Android App (v5.0.1)</a>
+      <a class="cv-app-badge-link" href="https://github.com/Shashwat0213/CINEVAULT/releases/latest" target="_blank" rel="noopener">⬇ Download CineVault Android App (v5.0.2)</a>
     </div>
   </footer>
 

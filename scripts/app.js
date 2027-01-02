@@ -1369,11 +1369,8 @@ function setupHeroParallax() {
       loadWatchHistory();
 
       try {
-        const accent = localStorage.getItem(KEYS.THEME) || "gold";
-        document.body.dataset.accent = accent;
-        document.querySelectorAll(".swatch").forEach(function (s) {
-          s.classList.toggle("active", s.dataset.accent === accent);
-        });
+        document.body.dataset.accent = "indigo";
+        localStorage.setItem(KEYS.THEME, "indigo");
       } catch (e) {}
 
       try {

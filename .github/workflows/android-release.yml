@@ -9,7 +9,7 @@ on:
       tag:
         description: 'Release tag (e.g. v2.0.0)'
         required: true
-        default: 'v5.0.1'
+        default: 'v5.0.2'
 
 permissions:
   contents: write
@@ -84,15 +84,15 @@ jobs:
           TAG="${{ steps.prep.outputs.tag }}"
           APK="${{ steps.prep.outputs.apk }}"
           NOTES=$(cat <<'EOF'
-          ## 🎬 CineVault Android v5.0.1 — Native Google Sign-In SHA-1 Fix!
+          ## 🎬 CineVault Android v5.0.2 — CineVault Deep-Link Sharing & App Download Link!
 
           Download the attached **`.apk`** file below (Android **8.0+ / API 26–35**).
-          > **One-time install note:** Because `v5.0.0` had a mismatched CI debug certificate (`71:96:06:...`), uninstall `v5.0.0` once and install **`v5.0.1`** (now verified signed with **`SHA-1: 56:99:E5:09:38:1E:E4:C7:0C:9B:B7:F8:D9:47:6B:F5:9A:7D:F3:81`** matching your Firebase Console!). Every future update will install seamlessly in-place.
+          > **Seamless Update:** Signed with the verified Firebase keystore (**`SHA-1: 56:99:E5:09:38:1E:E4:C7:0C:9B:B7:F8:D9:47:6B:F5:9A:7D:F3:81`**). Updates cleanly over `v5.0.1`!
 
-          ### 🔧 Fixed in v5.0.1
-          - **Fixed Google Sign-In Error Code 10 (`DEVELOPER_ERROR`):** Replaced AGP's implicit `debug` keystore lookup with an explicit `cinevaultRelease` signing config pointing directly to the restored keystore AND added a CI `apksigner` SHA-1 assertion so mismatched builds can never be published again
-          - **Package:** `CINEVAULT.in` (exact match to Firebase Console `cinevault-bd449`)
-          - **Verified Cert `SHA-1`:** `56:99:E5:09:38:1E:E4:C7:0C:9B:B7:F8:D9:47:6B:F5:9A:7D:F3:81`
+          ### ✨ What's New in v5.0.2
+          - **Movie Share Deep-Links:** Sharing any movie/series now sends a direct **CineVault website link** (`?movie=<id>&type=<movie|tv>`) that opens that exact movie on your website — no more TMDB links!
+          - **Share App Includes APK Download:** Sharing the app or your vault stats card now includes both the **Website link** and the **Android App Download link**.
+          - **Package:** `CINEVAULT.in` • **Verified Cert `SHA-1`:** `56:99:E5:09:38:1E:E4:C7:0C:9B:B7:F8:D9:47:6B:F5:9A:7D:F3:81`
           EOF
           )
           if gh release view "$TAG" > /dev/null 2>&1; then

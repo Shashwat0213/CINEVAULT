@@ -342,15 +342,24 @@
   /* =========================================================
      3. FRIENDS - SHARE INDIVIDUAL REVIEW
   ========================================================== */
+  const ANDROID_APK_URL = "https://github.com/Shashwat0213/CINEVAULT/releases/latest";
+  const WEBSITE_URL = "https://shashwat0213.github.io/CINEVAULT/";
+
   function shareMovieAsFriend(movieId) {
     const m = state.vault.find(function (v) { return v.id === movieId; });
     if (!m) return;
 
-    const text = "🎬 " + m.title + " (" + m.year + ")\n" +
+    const kind = (m.type === "series" || m.type === "tv") ? "tv" : "movie";
+    const deepLink = m.tmdbId
+      ? WEBSITE_URL + "?movie=" + encodeURIComponent(m.tmdbId) + "&type=" + kind
+      : WEBSITE_URL + "?q=" + encodeURIComponent(m.title) + "&type=" + kind;
+
+    const text = "🎬 " + m.title + " (" + (m.year || "—") + ")\n" +
                  (m.userRating ? "⭐ My Rating: " + m.userRating + "/5\n" : "") +
                  (m.genre ? "🎭 " + m.genre + "\n" : "") +
-                 (m.overview ? "\n" + m.overview.slice(0, 200) + "...\n" : "") +
-                 "\nShared from CineVault 🎬";
+                 (m.overview ? "\n" + m.overview.slice(0, 180) + "...\n" : "") +
+                 "\n🔗 View on CineVault: " + deepLink +
+                 "\n📱 Download Android App: " + ANDROID_APK_URL;
 
     if (navigator.share) {
       navigator.share({ title: m.title, text: text }).catch(function () {});
@@ -364,38 +373,17 @@
   }
 
   /* =========================================================
-     4. PWA INSTALL
+     4. ANDROID APP DOWNLOAD (replaces PWA install prompt)
   ========================================================== */
-  let deferredPrompt = null;
-
   function setupPWAPrompt() {
-    // Listen for install prompt
-    window.addEventListener("beforeinstallprompt", function (e) {
-      e.preventDefault();
-      deferredPrompt = e;
-      showPWAButton();
-    });
-
-    // Check if already installed
-    if (window.matchMedia("(display-mode: standalone)").matches) {
-      return;
-    }
-
-    // Check if user dismissed
-    try {
-      if (localStorage.getItem(PWA_DISMISSED_KEY) === "1") return;
-    } catch (e) {}
-
-    // Show button after 5 seconds if installable
-    setTimeout(function () {
-      if (deferredPrompt) showPWAButton();
-    }, 5000);
+    // Always surface the Android App Download button cleanly on web
+    const btn = $("pwaInstallBtn");
+    if (btn) btn.classList.add("show");
   }
 
   function showPWAButton() {
     const btn = $("pwaInstallBtn");
-    if (!btn) return;
-    btn.classList.add("show");
+    if (btn) btn.classList.add("show");
   }
 
   function hidePWAButton() {
@@ -403,28 +391,11 @@
     if (btn) btn.classList.remove("show");
   }
 
-  async function installPWA() {
-    if (!deferredPrompt) {
-      toast("Install prompt not available", true);
-      return;
-    }
-
-    deferredPrompt.prompt();
-    const result = await deferredPrompt.userChoice;
-
-    if (result.outcome === "accepted") {
-      toast("🎉 CineVault installed!");
-      playSound("success", 0.4);
-    }
-
-    deferredPrompt = null;
-    hidePWAButton();
+  function installPWA() {
+    window.open(ANDROID_APK_URL, "_blank", "noopener,noreferrer");
   }
 
   function dismissPWA() {
-    try {
-      localStorage.setItem(PWA_DISMISSED_KEY, "1");
-    } catch (e) {}
     hidePWAButton();
   }
 
@@ -455,9 +426,6 @@
      6. BIND UI
   ========================================================== */
   function bindUI() {
-    // Wrap-up button (need to add to header)
-    // For now, we'll listen for a keyboard shortcut and click via existing button
-
     // Wrap-up modal close
     const wrapClose = $("wrapUpClose");
     if (wrapClose) wrapClose.addEventListener("click", closeWrapUp);
@@ -469,7 +437,7 @@
       });
     }
 
-    // PWA button
+    // Android App Download button
     const pwaBtn = $("pwaInstallBtn");
     if (pwaBtn) {
       pwaBtn.addEventListener("click", installPWA);
@@ -485,17 +453,18 @@
   }
 
   /* =========================================================
-     7. CREATE FLOATING BUTTONS (Wrap-Up + Language)
+     7. CREATE FLOATING BUTTONS (Download Android App + Language)
   ========================================================== */
   function createFloatingButtons() {
-    // PWA Install button
+    // Android App APK Download button
     if (!$("pwaInstallBtn")) {
-      const pwaBtn = document.createElement("button");
-      pwaBtn.id = "pwaInstallBtn";
-      pwaBtn.className = "pwa-install-btn";
-      pwaBtn.innerHTML = '📱 Install App';
-      pwaBtn.addEventListener("click", installPWA);
-      document.body.appendChild(pwaBtn);
+      const apkBtn = document.createElement("button");
+      apkBtn.id = "pwaInstallBtn";
+      apkBtn.className = "pwa-install-btn show";
+      apkBtn.innerHTML = '⬇ Download Android App';
+      apkBtn.title = "Download CineVault Android APK (v5.0.2)";
+      apkBtn.addEventListener("click", installPWA);
+      document.body.appendChild(apkBtn);
     }
 
     // Language toggle button

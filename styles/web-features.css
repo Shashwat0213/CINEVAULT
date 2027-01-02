@@ -45,9 +45,6 @@
   transition: transform 0.2s ease, box-shadow 0.2s ease;
   white-space: nowrap;
 }
-body[data-accent="gold"] .header-signin-btn {
-  color: #0a0614;
-}
 .header-signin-btn:hover {
   transform: translateY(-1px);
   box-shadow: 0 8px 22px color-mix(in srgb, var(--primary) 35%, transparent);
@@ -55,6 +52,80 @@ body[data-accent="gold"] .header-signin-btn {
 @media (max-width: 640px) {
   .brand-logo-img { width: 32px; height: 32px; }
   .header-signin-btn { padding: 6px 11px; font-size: 0.72rem; }
+}
+
+/* ---------- Clean 2-Tab Navigation Bar (Home | My Watchlist) ---------- */
+.cv-main-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  margin: 14px 0 18px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.cv-main-nav::-webkit-scrollbar { display: none; }
+.cv-nav-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 10px 18px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-dim);
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: all 0.22s ease;
+}
+.cv-nav-tab:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+.cv-nav-tab.active {
+  background: linear-gradient(135deg, var(--primary), var(--primary-2));
+  color: #fff;
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--primary) 34%, transparent);
+}
+.cv-nav-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: inherit;
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+.cv-nav-tab.active .cv-nav-badge {
+  background: rgba(255, 255, 255, 0.24);
+  color: #fff;
+}
+.cv-nav-random {
+  margin-left: auto;
+}
+.cv-nav-apk {
+  border-color: color-mix(in srgb, var(--primary) 42%, transparent);
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+}
+.cv-nav-apk:hover {
+  background: color-mix(in srgb, var(--primary) 20%, transparent);
+  color: var(--text);
+}
+@media (max-width: 640px) {
+  .cv-nav-tab { padding: 9px 13px; font-size: 0.8rem; }
+  .cv-nav-random { margin-left: 0; }
 }
 
 /* ---------- Auto-Sliding India Hero Carousel ---------- */

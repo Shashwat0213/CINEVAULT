@@ -27,6 +27,7 @@ import java.util.concurrent.TimeUnit
 
 object ShareCardGenerator {
     const val WEBSITE_URL = "https://shashwat0213.github.io/CINEVAULT/"
+    const val ANDROID_APK_URL = "https://github.com/Shashwat0213/CINEVAULT/releases/latest"
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
@@ -60,7 +61,8 @@ object ShareCardGenerator {
             append("• ${totalHours}h watched")
             if (avgRating > 0) append(" • Avg ★ ${"%.1f".format(avgRating)}/5")
             if (topGenre.isNotBlank() && topGenre != "—") append("\n• Top genre: $topGenre")
-            append("\n\nTrack your movies too:\n$WEBSITE_URL")
+            append("\n\n🌐 Open Website:\n$WEBSITE_URL")
+            append("\n📱 Download Android App:\n$ANDROID_APK_URL")
         }
         val file = withContext(Dispatchers.IO) {
             runCatching {
@@ -75,8 +77,22 @@ object ShareCardGenerator {
     }
 
     fun shareWebsiteLink(context: Context) {
-        val text = "🎬 CineVault — Track movies & web series, rate favorites, and sync everywhere.\n$WEBSITE_URL"
+        val text = buildString {
+            append("🎬 CineVault — Track movies & web series, rate favorites, and sync everywhere.\n\n")
+            append("🌐 Website: $WEBSITE_URL\n")
+            append("📱 Download Android App: $ANDROID_APK_URL")
+        }
         launchTextShare(context, "CineVault", text)
+    }
+
+    private fun buildMovieDeepLink(movie: MovieItem): String {
+        val kind = if (movie.isSeries) "tv" else "movie"
+        return if (movie.tmdbId != null) {
+            "${WEBSITE_URL}?movie=${movie.tmdbId}&type=$kind"
+        } else {
+            val q = java.net.URLEncoder.encode(movie.title, "UTF-8")
+            "${WEBSITE_URL}?q=$q&type=$kind"
+        }
     }
 
     private fun buildMovieShareText(movie: MovieItem): String = buildString {
@@ -91,11 +107,8 @@ object ShareCardGenerator {
             }
             append("\n\n$snippet")
         }
-        if (movie.tmdbId != null) {
-            val kind = if (movie.isSeries) "tv" else "movie"
-            append("\n\n🔗 https://www.themoviedb.org/$kind/${movie.tmdbId}")
-        }
-        append("\n📱 Shared via CineVault: $WEBSITE_URL")
+        append("\n\n🔗 View on CineVault: ${buildMovieDeepLink(movie)}")
+        append("\n📱 Download Android App: $ANDROID_APK_URL")
     }
 
     private fun createMovieCardPng(context: Context, movie: MovieItem): File {
